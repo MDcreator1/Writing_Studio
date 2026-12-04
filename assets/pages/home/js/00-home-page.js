@@ -199,11 +199,13 @@ async function initHome() {
   try {
     await restoreHomeWorkspaceHandle();
     await window.LmDatabasePanel?.restoreHomeCloud();
+    if(typeof warmLocalExternalLibrary==='function')warmLocalExternalLibrary();
   } catch (error) {
     console.warn('Workspace restore failed:', error);
   } finally {
     window.LmDatabasePanel?.updateHomeStorage();
   }
+  await window.LmLibraryTransfer?.resumeUpload();
 }
 
 window.addEventListener('DOMContentLoaded', initHome);

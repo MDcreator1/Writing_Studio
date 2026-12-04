@@ -4582,3 +4582,19 @@ body.is-resolving-naming-duplicates>*:not(#namingDuplicateResolverPanel){pointer
     .naming-transfer-description-columns { grid-template-columns: 1fr; }
     .naming-transfer-description-columns>i { height: 1px; }
   }
+
+.tag-refresh-btn.is-processing {
+  color: var(--accent);
+  cursor: progress;
+}
+.tag-refresh-btn.is-processing .tag-refresh-svg {
+  transform-origin: center;
+  transform-box: view-box;
+  animation: naming-refresh-rotate .8s linear infinite;
+}
+@keyframes naming-refresh-rotate {
+  to { transform: rotate(-360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tag-refresh-btn.is-processing .tag-refresh-svg { animation: none; }
+}

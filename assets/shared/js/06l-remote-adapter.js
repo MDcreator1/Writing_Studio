@@ -16,15 +16,18 @@
     if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 120000) throw new Error('Invalid request timeout.');
     let active = true;
     const controllers = new Set();
-    async function request(path, { method = 'GET', body, requestTimeout=timeoutMs } = {}) {
+    const projectSessions=new Map();
+    async function request(path, { method = 'GET', body, requestTimeout=timeoutMs,keepalive=false } = {}) {
       if (!active) throw new RemoteError('Connection is closed.', 'disconnected');
       if (!path.startsWith('/') || path.startsWith('//')) throw new Error('Invalid API path.');
       const controller = new AbortController(); controllers.add(controller);
       const timer = setTimeout(() => controller.abort(), requestTimeout);
       try {
         const response = await fetchImpl(endpoint + '/api/v1' + path, {
-          method, signal: controller.signal, credentials: 'omit', redirect: 'error', cache: 'no-store',
-          headers: { Authorization: 'Bearer ' + token, ...(body === undefined ? {} : { 'Content-Type':'application/json' }) },
+          method, signal: controller.signal, credentials: 'omit', redirect: 'error', cache: 'no-store',keepalive,
+          headers: { Authorization: 'Bearer ' + token,
+            ...(projectSessions.has(decodeURIComponent(path.split('/')[2]||''))?{'X-Project-Session':projectSessions.get(decodeURIComponent(path.split('/')[2]))}:{}),
+            ...(body === undefined ? {} : { 'Content-Type':'application/json' }) },
           body: body === undefined ? undefined : JSON.stringify(body)
         });
         let payload;
@@ -39,18 +42,19 @@
     }
     async function connect(expected = {}) {
       const [capabilities, account] = await Promise.all([request('/capabilities'), request('/me')]);
-      if (capabilities.protocolVersion !== 1 || ![1,2,3,4,5,6,7,8].includes(capabilities.schemaVersion) || !Array.isArray(capabilities.features) || !capabilities.features.includes('operation-receipts')) throw new RemoteError('Server protocol is incompatible.', 'protocol_mismatch');
+      if (capabilities.protocolVersion !== 1 || ![1,2,3,4,5,6,7,8,9,10,11].includes(capabilities.schemaVersion) || !Array.isArray(capabilities.features) || !capabilities.features.includes('operation-receipts')) throw new RemoteError('Server protocol is incompatible.', 'protocol_mismatch');
       if (expected.instanceId && capabilities.instanceId !== expected.instanceId) throw new RemoteError('This profile points to a different server instance.', 'identity_mismatch');
       if (expected.userId && account.userId !== expected.userId) throw new RemoteError('This profile belongs to a different account.', 'identity_mismatch');
       if (typeof account.userId !== 'string' || typeof capabilities.instanceId !== 'string') throw new RemoteError('Server identity is missing.', 'invalid_response');
       return { capabilities, account };
     }
-    async function readDocument(documentId,{revision:expectedRevision,scan=false}={}) {
+    async function readDocument(documentId,{revision:expectedRevision,scan=false,includeDeleted=false}={}) {
       const paragraphs = []; let revision=expectedRevision; let after = null;
       const seen = new Set();
       do {
         const query = new URLSearchParams({ limit:'100' });
         if(scan)query.set('scan','1');
+        if(includeDeleted)query.set('includeDeleted','1');
         if (revision !== undefined) query.set('revision', String(revision));
         if (after !== null) query.set('after', String(after));
         const page = await request('/documents/' + encodeURIComponent(documentId) + '/paragraphs?' + query);
@@ -91,11 +95,31 @@
       return request(upload+'/commit',{method:'POST',requestTimeout:120000});
     }
     return Object.freeze({ request, connect, readDocument,
+      async projectSession(id,action,body={}){
+        const result=await request('/projects/'+encodeURIComponent(id)+'/session/'+action,{method:'POST',body,keepalive:action==='release'});
+        if(result.acquired&&result.sessionId&&(action!=='heartbeat'||!projectSessions.has(id)))projectSessions.set(id,result.sessionId);
+        if(action==='release'&&projectSessions.get(id)===body.sessionId)projectSessions.delete(id);
+        return result;
+      },
       listProjects: (after = '') => request('/projects' + (after ? '?after='+encodeURIComponent(after) : '')),
       deleteProject: (id,baseRevision) => request('/projects/'+encodeURIComponent(id)+'/delete',{method:'POST',body:{baseRevision}}),
       createProject: project => request('/projects', { method:'POST', body:project }),
       manifest: id => request('/projects/'+encodeURIComponent(id)+'/manifest'),
       apply,
+      updateDocument(projectId,documentId,baseRevision,changes,{operationId=root.crypto.randomUUID()}={}) {
+        return apply(projectId,{protocolVersion:1,operationId,operations:[{...changes,type:'document.patch',id:documentId,baseRevision,
+          upserts:changes.upserts||[],deletedIds:changes.deletedIds||[]}]});
+      },
+      deleteDocument(projectId,documentId,baseRevision,options) {
+        return this.updateDocument(projectId,documentId,baseRevision,{deleted:true},options);
+      },
+      restoreDocument(projectId,documentId,baseRevision,options) {
+        return this.updateDocument(projectId,documentId,baseRevision,{deleted:false},options);
+      },
+      putMetadata(projectId,{id,kind,payload,baseRevision=0,deleted=false},{operationId=root.crypto.randomUUID()}={}) {
+        return apply(projectId,{protocolVersion:1,operationId,operations:[{type:'metadata.put',id,kind,payload,baseRevision,deleted}]});
+      },
+      deleteMetadata(projectId,record,options) {return this.putMetadata(projectId,{...record,deleted:true},options);},
       receipt: (id,operationId) => request('/projects/'+encodeURIComponent(id)+'/operations/'+encodeURIComponent(operationId)),
       disconnect() { active = false; for (const controller of controllers) controller.abort(); }
     });

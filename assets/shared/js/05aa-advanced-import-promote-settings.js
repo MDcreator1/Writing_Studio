@@ -110,6 +110,7 @@
   function saveImportDraftConclusion(value = '') {
     try {
       localStorage.setItem(importDraftConclusionKey(), String(value || '').replace(/\r\n?/g, '\n'));
+      window.LmProjectData?.scheduleSave();
     } catch (error) {
       console.warn('Advanced Import draft conclusion could not be saved:', error);
     }
@@ -124,6 +125,7 @@
         const legacyValue = localStorage.getItem(conclusionKey('promote'));
         if (legacyValue !== null) {
           localStorage.setItem(ownKey, legacyValue);
+          window.LmProjectData?.scheduleSave();
           return legacyValue;
         }
       }
@@ -136,6 +138,7 @@
   function savePermanentConclusion(mode, value) {
     try {
       localStorage.setItem(conclusionKey(mode), String(value || '').replace(/\r\n?/g, '\n'));
+      window.LmProjectData?.scheduleSave();
       return true;
     } catch (error) {
       console.warn('Advanced workflow conclusion could not be saved:', error);
@@ -359,6 +362,7 @@
     };
     if (options.save === true) {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+      window.LmProjectData?.scheduleSave();
       savePermanentConclusion('import', panelControl('importConclusion')?.value || '');
       savePermanentConclusion('promote', panelControl('promoteConclusion')?.value || '');
       saveImportDraftConclusion(importDraftConclusionValue);
@@ -367,6 +371,12 @@
   }
 
   global.LmAdvancedImportPromoteSettings = Object.freeze({
+    exportPortable:()=>({importConclusion:localStorage.getItem(conclusionKey('import'))||'',promoteConclusion:localStorage.getItem(conclusionKey('promote'))||'',draftConclusion:readImportDraftConclusion()}),
+    restorePortable:value=>{
+      if(!value)return;
+      for(const [key,text]of [[conclusionKey('import'),value.importConclusion],[conclusionKey('promote'),value.promoteConclusion],[importDraftConclusionKey(),value.draftConclusion]])if(typeof text==='string')localStorage.setItem(key,text);
+      importDraftConclusionValue=readImportDraftConclusion();
+    },
     defaults: DEFAULTS,
     read: readSettings,
     importDocumentTitle,

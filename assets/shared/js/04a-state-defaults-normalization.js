@@ -1239,10 +1239,26 @@ function namingSourceReadView(entry) {
   return entry;
 }
 
+function normalizeNamingV2Categories(categories) {
+  const normalized=[],indexes=new Map();
+  for(const category of Array.isArray(categories)?categories:defaultNamingCategories()){
+    const id=category&&typeof category==='object'?String(category.id??'').trim():'';
+    if(!id||!indexes.has(id)){
+      if(id)indexes.set(id,normalized.length);
+      normalized.push(category);
+    }else{
+      const index=indexes.get(id);
+      // Keep category order and extension fields; the latest saved values win.
+      normalized[index]={...normalized[index],...category};
+    }
+  }
+  return normalized;
+}
+
 function normalizeNamingV2Data(data) {
   return {
     ...data,
-    categories: data.categories || defaultNamingCategories(),
+    categories: normalizeNamingV2Categories(data.categories),
     removedCategoryIds: data.removedCategoryIds || [],
     hiddenByChapter: data.hiddenByChapter || {},
     visibleByChapter: data.visibleByChapter || {},

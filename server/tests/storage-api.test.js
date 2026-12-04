@@ -27,9 +27,9 @@ const adminId = randomUUID();
 const adminPassword = 'test-admin-credential';
 const adminSalt = Buffer.alloc(16, 9);
 const adminHash = adminSalt.toString('hex') + ':' + scryptSync(adminPassword,adminSalt,64).toString('hex');
-async function request(route, { method='GET', body, auth=token, origin } = {}) {
+async function request(route, { method='GET', body, auth=token, origin, sessionId } = {}) {
   const response = await fetch(base+route, { method,
-    headers: { ...(auth?{Authorization:'Bearer '+auth}:{}), ...(body===undefined?{}:{'Content-Type':'application/json'}), ...(origin?{Origin:origin}:{}) },
+    headers: { ...(auth?{Authorization:'Bearer '+auth}:{}), ...(sessionId?{'X-Project-Session':sessionId}:{}), ...(body===undefined?{}:{'Content-Type':'application/json'}), ...(origin?{Origin:origin}:{}) },
     body: body===undefined?undefined:JSON.stringify(body) });
   return { status:response.status, data: await response.json(), headers: response.headers };
 }
@@ -54,7 +54,7 @@ before(async () => {
   assert.equal(Number(stats.paragraph_count),1);
   assert.equal((await db.query('SELECT text FROM paragraphs WHERE id=$1',[oldParagraph])).rows[0].text,'पहले से सुरक्षित पाठ');
   assert.equal((await db.query('SELECT workspace_id FROM projects WHERE id=$1',[oldProject])).rows[0].workspace_id,oldOwner);
-  assert.deepEqual((await db.query('SELECT version FROM schema_migrations ORDER BY version')).rows.map(row=>row.version),[1,2,3,4,5,6,7,8]);
+  assert.deepEqual((await db.query('SELECT version FROM schema_migrations ORDER BY version')).rows.map(row=>row.version),[1,2,3,4,5,6,7,8,9,10,11]);
   server = createApi({ database, accounts:[{userId:adminId,username:'test-admin',role:'admin',passwordHash:adminHash}], instanceId:randomUUID(), allowedOrigins:['http://localhost:8000'],
     tokens:new Map([[tokenDigest(token),owner],[tokenDigest('outsider-token'),outsider],[tokenDigest('viewer-token'),viewer]]) });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -67,7 +67,7 @@ after(async () => {
 });
 
 test('authentication, CORS and schema capabilities', async () => {
-  assert.equal((await request('/capabilities',{auth:null})).data.schemaVersion,8);
+  assert.equal((await request('/capabilities',{auth:null})).data.schemaVersion,11);
   assert.equal((await request('/workspace',{auth:null})).status,401);
   assert.equal((await request('/me',{auth:null})).status,401);
   assert.equal((await request('/me',{auth:'bad'})).status,401);
@@ -264,9 +264,13 @@ test('admin opens and edits another user project, moderates accounts and transfe
   const id = randomUUID();
   assert.equal((await post('/projects',{id,title:'Moderation example',type:'story',language:'en'},writerToken)).status,201);
   assert.equal((await request('/admin/users',{auth:writerToken})).status,403);
+  assert.equal((await request('/projects',{auth})).data.projects.some(project=>project.id===id),true);
+  assert.equal((await request('/projects',{auth:'outsider-token'})).data.projects.some(project=>project.id===id),false);
   assert.equal((await request('/projects/'+id+'/manifest',{auth})).status,200);
   assert.equal((await post('/projects/'+id+'/operations',batch([{type:'project.update',title:'Admin edit',baseRevision:0}]))).status,200);
   assert.equal((await post('/admin/projects/'+id,{action:'block'})).status,200);
+  assert.equal((await request('/projects',{auth})).data.projects.some(project=>project.id===id),true);
+  assert.equal((await request('/projects',{auth:writerToken})).data.projects.some(project=>project.id===id),false);
   assert.equal((await request('/projects/'+id+'/manifest',{auth:writerToken})).status,404);
   assert.equal((await post('/admin/users/'+writerId,{status:'deleted',projects:'keep'})).status,200);
   assert.equal((await request('/me',{auth:writerToken})).status,401);
@@ -288,4 +292,90 @@ test('admin opens and edits another user project, moderates accounts and transfe
   assert.equal((await post('/admin/credentials',{username:'test-admin-renamed',currentPassword:adminPassword,password:'new-test-admin-credential'})).status,200);
   assert.equal((await request('/me',{auth})).status,401);
   assert.equal((await signIn('test-admin-renamed','new-test-admin-credential')).status,200);
+});
+
+
+test('project sessions fence writes, takeover, release and expiry without losing data', async () => {
+  const id=randomUUID(),doc=randomUUID(),a=randomUUID(),b=randomUUID();
+  await request('/projects',{method:'POST',body:{id,title:'Session test',type:'novel',language:'hi'}});
+  const session=(action,sessionId,extra={})=>request('/projects/'+id+'/session/'+action,{method:'POST',body:{sessionId,deviceName:'Test device',...extra}});
+  const acquired=await session('acquire',a);assert.equal(acquired.data.acquired,true);
+  const blocked=await session('acquire',b);assert.equal(blocked.data.acquired,false);assert.ok(blocked.data.owner.ipAddress);
+  assert.equal((await request('/projects/'+id+'/session/takeover',{method:'POST',auth:'outsider-token',body:{sessionId:b}})).status,403);
+  const create=batch([{type:'document.create',id:doc,kind:'draft',title:'Saved draft'},
+    {type:'document.patch',id:doc,baseRevision:0,upserts:[{id:randomUUID(),orderKey:1024,text:'Safe text',separator:''}],deletedIds:[],settings:{editorSettings:{autoScrollEnabled:true},notes:[{text:'Note'}]}}]);
+  assert.equal((await request('/projects/'+id+'/operations',{method:'POST',body:create})).status,423);
+  assert.equal((await request('/projects/'+id+'/operations',{method:'POST',body:create,sessionId:a})).status,200);
+  assert.equal((await session('takeover',b)).data.acquired,true);
+  assert.equal((await session('heartbeat',a)).data.error.code,'project_session_lost');
+  const manifest=(await request('/projects/'+id+'/manifest')).data;
+  const revision=manifest.documents[0].revision;
+  const update=batch([{type:'document.patch',id:doc,baseRevision:revision,title:'Updated',upserts:[],deletedIds:[]}]);
+  assert.equal((await request('/projects/'+id+'/operations',{method:'POST',body:update,sessionId:a})).status,423);
+  assert.equal((await request('/projects/'+id+'/delete',{method:'POST',body:{baseRevision:manifest.project.revision},sessionId:a})).status,423);
+  await session('release',a);assert.equal((await session('status',b)).data.open,true);
+  assert.equal((await request('/projects/'+id+'/operations',{method:'POST',body:update,sessionId:b})).status,200);
+  await session('release',b);assert.equal((await session('heartbeat',b)).status,423);assert.equal((await session('status',b)).data.open,false);
+  assert.equal((await request('/projects/'+id+'/operations',{method:'POST',body:update,sessionId:a})).status,423);
+  assert.equal((await session('acquire',a)).data.acquired,true);
+  await db.query("UPDATE project_sessions SET expires_at=now()-interval '1 second' WHERE project_id=$1",[id]);
+  assert.equal((await session('heartbeat',a)).status,200);
+  assert.equal((await session('acquire',b)).data.acquired,false);
+  await session('release',a);
+  assert.equal((await session('acquire',b)).data.acquired,true);
+  const final=(await request('/projects/'+id+'/manifest')).data.documents[0];
+  assert.equal(final.title,'Updated');assert.equal(final.settings.editorSettings.autoScrollEnabled,true);
+  assert.equal((await request('/documents/'+doc+'/paragraphs')).data.paragraphs[0].text,'Safe text');
+  assert.equal((await request('/documents/'+doc+'/paragraphs?includeDeleted=1',{auth:'outsider-token'})).status,403);
+  assert.equal((await request('/documents/'+doc+'/paragraphs?includeDeleted=anything')).status,400);
+  const latest=(await request('/projects/'+id+'/manifest')).data;
+  const staged=batch([{type:'project.update',title:'Staged session check',baseRevision:latest.project.revision}]);
+  const content=JSON.stringify(staged),upload='/projects/'+id+'/uploads/'+staged.operationId;
+  assert.equal((await request(upload,{method:'POST',body:{digest:createHash('sha256').update(content).digest('hex'),totalBytes:Buffer.byteLength(content),chunkCount:1}})).status,200);
+  assert.equal((await request(upload+'/chunks/0',{method:'POST',body:{content}})).status,200);
+  assert.equal((await request(upload+'/commit',{method:'POST',sessionId:a})).status,423);
+  assert.equal((await request(upload+'/commit',{method:'POST',sessionId:b})).status,200);
+
+});
+
+test('chapter titles validate against the final batch and reject real duplicates atomically',async()=>{
+  const project=randomUUID(),first=randomUUID(),second=randomUUID();
+  await request('/projects',{method:'POST',body:{id:project,title:'Swap',type:'novel',language:'en'}});
+  const write=operations=>request('/projects/'+project+'/operations',{method:'POST',body:batch(operations)});
+  const create=(id,title)=>[{type:'document.create',id,kind:'chapter',title},{type:'document.patch',id,baseRevision:0,deletedIds:[],upserts:[{id:randomUUID(),orderKey:1024,text:title,separator:''}]}];
+  const original=await write([...create(first,'First'),...create(second,'Second')]);
+  assert.equal(original.status,200);
+  const rename=(id,title,baseRevision)=>({type:'document.patch',id,title,baseRevision,deletedIds:[],upserts:[]});
+  const swapped=await write([rename(first,'Second',original.data.revision),rename(second,'First',original.data.revision)]);
+  assert.equal(swapped.status,200);
+  assert.equal((await write([rename(first,' FIRST ',swapped.data.revision)])).status,409);
+  const final=(await request('/projects/'+project+'/manifest')).data;
+  assert.equal(final.project.revision,swapped.data.revision);
+  assert.equal(final.documents.find(row=>row.id===first).title,'Second');
+});
+
+test('Recent API keeps project opens separate from library membership and protects account ownership',async()=>{
+  const id=randomUUID();
+  assert.equal((await request('/projects',{method:'POST',body:{id,title:'Recent API fixture',type:'novel',language:'en'}})).status,201);
+  assert.equal((await request('/workspace/recent-projects',{auth:null})).status,401);
+  assert.equal((await request('/workspace/recent-projects',{method:'POST',body:{action:'open',id,linked:true}})).status,200);
+  const found=(await request('/workspace/recent-projects')).data.projects;
+  assert.equal(found.find(row=>row.id===id).linked,true);
+  assert.ok(!(await request('/workspace/recent-projects',{auth:'outsider-token'})).data.projects.some(row=>row.id===id));
+  assert.equal((await request('/workspace/recent-projects',{auth:'outsider-token',method:'POST',body:{action:'open',id}})).status,404);
+  assert.equal((await request('/workspace/recent-projects',{method:'POST',body:{action:'remove',id}})).status,200);
+  assert.ok(!(await request('/workspace/recent-projects')).data.projects.some(row=>row.id===id));
+  assert.equal((await request('/projects/'+id+'/manifest')).status,200);
+});
+
+test('link-mode API persists Cloud Only without deleting data or allowing another owner to change it',async()=>{
+  const id=randomUUID();
+  assert.equal((await request('/projects',{method:'POST',body:{id,title:'Link mode API fixture',type:'story',language:'hi'}})).status,201);
+  assert.equal((await request('/workspace/project-links',{auth:null})).status,401);
+  assert.equal((await request('/workspace/project-links',{method:'POST',body:{id,cloudOnly:false,registerOnly:true}})).status,200);
+  assert.equal((await request('/workspace/project-links',{method:'POST',body:{id,cloudOnly:true}})).data.cloudOnly,true);
+  assert.equal((await request('/workspace/project-links',{method:'POST',body:{id,cloudOnly:false,registerOnly:true}})).data.cloudOnly,true);
+  assert.equal((await request('/workspace/project-links',{method:'POST',auth:'outsider-token',body:{id,cloudOnly:false}})).status,404);
+  assert.equal((await request('/workspace/project-links')).data.projects.find(row=>row.id===id).cloudOnly,true);
+  assert.equal((await request('/projects/'+id+'/manifest')).status,200);
 });

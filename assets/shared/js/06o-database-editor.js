@@ -8,8 +8,19 @@
   function active(){return Boolean(current);}
   function label() {
     if(!current)return '';
+    if(current.sessionLost)return 'Cloud session ended • reopen project';
+    if(current.error?.status===401||current.error?.status===403)return 'Cloud access required • reconnect your account';
     if(current.error?.status===409)return 'Sync conflict • edits इस डिवाइस पर सुरक्षित हैं';
+    if(current.metadataFailures?.size)return 'Settings save failed • retry or export recovery';
+    if(current.metadataInFlight)return 'Saving settings on this device…';
+    if(current.connection.offline)return 'Offline • edits are saved on this device';
     return current.pending ? 'इस डिवाइस पर सुरक्षित • server sync बाकी' : 'अंतिम save server पर synced';
+  }
+  function releaseEditor(captured){
+    if(!captured)return;
+    clearTimeout(captured.retryTimer);
+    void captured.lease?.release();
+    void Promise.resolve(captured.syncing).catch(()=>{}).then(()=>captured.store.close());
   }
   function leave({clearRoute=false}={}){
     if(current && (current.metadataInFlight || current.metadataFailures?.size || root.lmAdvancedWordEditing?.hasPendingSave()))throw new Error('Metadata अभी save नहीं हुई है। Retry या recovery export के बाद project बदलें।');
@@ -18,56 +29,15 @@
       const addButton=document.getElementById('addChapterBtn');
       if(addButton)addButton.textContent=text().addChapter;
     }
-    current?.store.close();current=null;epoch++;document.body.removeAttribute('data-database-editor');document.getElementById('databaseSaveActions')?.remove();
+    releaseEditor(current);current=null;epoch++;document.body.removeAttribute('data-database-editor');document.getElementById('databaseSaveActions')?.remove();
     if(clearRoute){const url=new URL(root.location.href);if(url.searchParams.has('databaseProject')){url.searchParams.delete('databaseProject');url.searchParams.delete('databaseProfile');root.history.replaceState({},'',url);}}
   }
   function remember(){if(current)root.localStorage.setItem(selectionKey,JSON.stringify({profileId:current.profile.id,projectId:current.projectId,documentId:activeEditorDocument()?.id}));}
   function renderStorageControls(){
+    root.dispatchEvent(new CustomEvent('lm-cloud-save-status'));
     const addButton=document.getElementById('addChapterBtn');
     if(addButton)addButton.textContent=text().addDraft;
-    const anchor=document.getElementById('save-status');
-    let menu=document.getElementById('databaseSaveActions');
-    if(anchor && !menu){
-      menu=document.createElement('details');
-      menu.id='databaseSaveActions';
-      menu.className='database-save-actions';
-      menu.dataset.databaseUi='true';
-      const summary=document.createElement('summary');
-      summary.title='Database save and sync';
-      menu.append(summary);
-      const controls=document.createElement('div');
-      controls.className='database-save-menu';
-      for(const [key,title,action] of [
-        ['sync','Sync now',refreshProject],
-        ['retry','Retry save',retryMetadata],
-        ['conflict','टकराव देखें',resolveConflict],
-        ['backup','Download recovery backup',exportRecovery]
-      ]){
-        const button=document.createElement('button');
-        button.type='button';
-        button.dataset.databaseAction=key;
-        button.textContent=title;
-        button.addEventListener('click',async()=>{
-          button.disabled=true;
-          try{await action();menu.open=false;}
-          catch(error){showMiniReminder(error.message);}
-          finally{button.disabled=false;}
-        });
-        controls.append(button);
-      }
-      menu.append(controls);
-      anchor.after(menu);
-    }
-    if(menu){
-      const failed=Boolean(current.metadataFailures.size);
-      const conflict=current.error?.code==='revision_conflict';
-      const summary=menu.querySelector('summary');
-      summary.textContent=failed||conflict?'DB · समीक्षा':current.pending?'DB · बाकी':'DB · सेव';
-      summary.setAttribute('aria-label',failed?'Database metadata save failed':label());
-      menu.querySelector('[data-database-action="retry"]').hidden=!failed;
-      menu.querySelector('[data-database-action="conflict"]').hidden=!conflict;
-      menu.querySelector('[data-database-action="backup"]').hidden=!(current.hasRecovery||current.pending||failed);
-    }
+    document.getElementById('databaseSaveActions')?.remove();
     for(const node of document.querySelectorAll('[onclick]')){
       if(node.closest('[data-database-ui],#advancedEditorSettingsModal,#textImportModal,#advancedDraftPromoteModal'))continue;
       const calls=[...(node.getAttribute('onclick')||'').matchAll(/\b([A-Za-z_$][\w$]*)\s*\(/g)].map(match=>match[1]);
@@ -80,7 +50,7 @@
   function materialize(state,preferredId,{activateRecovery=false}={}) {
     const metadata=state.manifest.project;
     const advanced=Object.values(state.metadataRows||state.manifest.metadata||[]).find(row=>!row.deleted&&row.kind==='project-settings'&&row.payload.id==='editor-advanced')?.payload;
-    const documentPreferences=settings=>({...(settings?.formatting||{}),editorSettings:settings?.editorSettings});
+    const documentPreferences=settings=>({...(settings?.formatting||{}),notes:settings?.notes||[],editorSettings:settings?.editorSettings});
     const parts=(state.manifest.parts||[]).filter(part=>!part.deleted);
     const partIndexes=new Map(parts.map((part,index)=>[part.id,index]));
     const partChapters=new Map();
@@ -90,17 +60,20 @@
       createdAt:metadata.created_at,updatedAt:metadata.updated_at,
       parts:parts.map((part,index)=>({no:index+1,title:part.title,synopsis:part.synopsis,chapters:[]}))
     });
+    if(!current?.preferencesLoaded){root.LmProjectData.restorePreferences(advanced?.preferences);if(current)current.preferencesLoaded=true;}
     chapters=[];chapterDrafts=[];chapterTrashDrafts=[];chapterEditDrafts={};
     const orderedDocuments=Object.values(state.documents).sort((a,b)=>(a.metadata.settings?.documentOrder||0)-(b.metadata.settings?.documentOrder||0)||a.metadata.id.localeCompare(b.metadata.id));
     for(const document of orderedDocuments){
       if(document.metadata.deleted)continue;
       const body=Array.isArray(document.paragraphs)?root.LmParagraphModel.toText(document.paragraphs):null;
-      const source={...document.metadata,...documentPreferences(document.metadata.settings),contentPath:'database/'+document.metadata.id,
+      const source={...document.metadata.settings?.folderMetadata,...document.metadata,...documentPreferences(document.metadata.settings),contentPath:'database/'+document.metadata.id,
         wordCount:body===null?document.metadata.render_stats?.wordCount:storageWordCountFromText(body),
         content:body===null?'':textToEditorHTML(body)};
       let item;
       if(document.metadata.kind==='draft'){
         item=normalizeDraft(source,chapterDrafts.length);chapterDrafts.push(item);
+      }else if(document.metadata.kind==='trash'){
+        item=normalizeTrashDraft({...source,deletedAt:document.metadata.settings?.deletedAt},chapterTrashDrafts.length);chapterTrashDrafts.push(item);
       }else if(document.metadata.kind==='chapter'){
         const partIndex=partIndexes.get(document.metadata.part_id)??-1;
         const chapterIndex=partChapters.get(partIndex)||0;
@@ -116,7 +89,7 @@
       const index=chapters.findIndex(chapter=>chapter.id===document.metadata.settings?.sourceDocumentId);if(index<0)continue;
       const chapterKey=chapterEditDraftKey(index);
       const content=textToEditorHTML(root.LmParagraphModel.toText(document.paragraphs));
-      chapterEditDrafts[chapterKey]=normalizeChapterEditDraft({id:document.metadata.id,chapterKey,chapterIndex:index,title:document.metadata.title,
+      chapterEditDrafts[chapterKey]=normalizeChapterEditDraft({...document.metadata.settings?.folderMetadata,createdAt:document.metadata.created_at,id:document.metadata.id,chapterKey,chapterIndex:index,title:document.metadata.title,
         ...documentPreferences(document.metadata.settings?.documentSettings),content,contentPath:'database/'+document.metadata.id,lastAutosavedHTML:content,lastAutosavedText:root.LmParagraphModel.toText(document.paragraphs)},chapterKey);
     }
     const allRows=Object.values(state.metadataRows||Object.fromEntries((state.manifest.metadata||[]).map(row=>[row.kind+':'+row.id,row])));
@@ -125,7 +98,8 @@
     const pendingNaming=state.pendingBatches.some(batch=>batch.metadataTargets?.some(target=>target.kind==='naming-entry'));
     if(current)current.namingSummary=summary&&!pendingNaming&&!allRows.some(row=>row.kind==='naming-entry'&&row.revision>summary.revision)?summary:null;
     const namingState=rows.find(row=>row.kind==='project-settings'&&row.payload.id==='naming-state')?.payload||{};
-    namingData=normalizeNamingData({...namingState,categories:rows.filter(row=>row.kind==='naming-category').map(row=>row.payload),entries:rows.filter(row=>row.kind==='naming-entry').map(row=>row.payload)});
+    const orderedNaming=(kind,ids=[])=>{const indexes=new Map(ids.map((id,index)=>[String(id),index]));return rows.filter(row=>row.kind===kind).map(row=>row.payload).sort((a,b)=>(indexes.get(String(a.id))??ids.length)-(indexes.get(String(b.id))??ids.length));};
+    namingData=normalizeNamingData({...namingState,categories:orderedNaming('naming-category',namingState.categoryIds),entries:orderedNaming('naming-entry',namingState.entryIds)});
     storyFacts=normalizeStoryFacts(rows.filter(row=>row.kind==='fact').map(row=>row.payload));
     activeSidePanel='naming';
     const dictionaryState=rows.find(row=>row.kind==='project-settings'&&row.payload.id==='dictionary-state')?.payload||{};
@@ -148,6 +122,8 @@
       if(curPart>=0)expandedPartIndex=curPart;
     }
     if(recovery && activateRecovery){isChapterEditUnlocked=true;activeChapterEditKey=recovery.chapterKey;}
+    const trashIndex=chapterTrashDrafts.findIndex(item=>item.id===preferredId);
+    if(trashIndex>=0){activeEditorMode='trash';isDraftTrashMode=true;curTrashDraft=trashIndex;curDraft=-1;}
     isProjectDataLoading=false;lastSavedChapterHTML='';
   }
   async function loadSelection(workspace,projectId,preferredId){
@@ -163,30 +139,46 @@
   }
   async function open(connection,projectId,{documentId}={}) {
     if(current)await prepareLeave();
+    const lease=connection.offline?{release:async()=>{}}:await root.LmProjectSession.acquire(connection,projectId,{interactive:true,onLost:async error=>{
+      if(current?.lease!==lease)return;
+      const captured=current;captured.sessionLost=true;document.getElementById('editor').contentEditable='false';
+      if(isDraftActive()||isChapterEditDraftActive()){
+        await flushEditorHTMLMemoryCommit();
+        const active=activeEditorDocument();
+        if(current===captured&&active)await captured.workspace.saveDocument(captured.projectId,active.id,getCleanEditorText());
+      }
+      document.body.dataset.projectSessionLost='true';
+      root.showMiniReminder?.('यह प्रोजेक्ट दूसरे डिवाइस पर खोला गया है। यहाँ editing बंद है; स्थानीय pending edits सुरक्षित हैं।');
+    }});
     const nextEpoch=++epoch;
-    const store=await root.LmWorkingStore.open();
-    const workspace=root.LmRemoteWorkspace.create({connection,store});
-    let state;
+    let store;
     try{
+      store=await root.LmWorkingStore.open();
+      const workspace=root.LmRemoteWorkspace.create({connection,store});
+      let state;
       state=await workspace.openProject(projectId,{lazy:true,refresh:true});
+      if(connection.offline&&!state)throw new Error('This project has no saved copy on this device. Connect to open it.');
       if(!Object.values(state.documents).some(item=>!item.metadata.deleted && ['draft','chapter'].includes(item.metadata.kind))){
         await workspace.createDocument(projectId,{title:'Draft 1'});state=await workspace.read(projectId);
       }
       state=await loadSelection(workspace,projectId,documentId);
-      if(nextEpoch!==epoch){store.close();return false;}
+      if(nextEpoch!==epoch){store.close();await lease.release();return false;}
       setActiveProjectFolder(null);
       root.LmWorkspaceSectionLoader?.reset?.();
-      current={profile:connection.profile,connection,workspace,store,projectId,pending:state.pendingBatches.length,error:state.lastError,hasRecovery:Boolean(state.conflictArchives?.length),metadataQueue:Promise.resolve(),metadataInFlight:0,metadataFailures:new Map()};
+      releaseEditor(current);
+      current={lease,profile:connection.profile,connection,workspace,store,projectId,pending:state.pendingBatches.length,error:state.lastError,hasRecovery:Boolean(state.conflictArchives?.length),metadataQueue:Promise.resolve(),metadataInFlight:0,metadataFailures:new Map()};
+      document.body.removeAttribute('data-project-session-lost');
       root.LmProjectRepository.sessions.activate({mode:'database',projectId,remoteProjectId:projectId,profileId:connection.profile.id,accountId:connection.profile.userId});
       materialize(state,documentId,{activateRecovery:true});document.body.dataset.databaseEditor='true';
       for(const name of ['closeNameDetailPanel','closeNamingEntryPanel','closeCategoryActionPanel','closePartDetailsPanel','closeChapterDetailsPanel','closeDraftActionsPanel','closeFactComposer'])root[name]?.();
-      loadPasteCopySettings();remember();renderStorageControls();
+      loadPasteCopySettings();root.LmProjectData.restorePreferences(Object.values(state.metadataRows||{}).find(row=>!row.deleted&&row.kind==='project-settings'&&row.payload.id==='editor-advanced')?.payload.preferences);remember();renderStorageControls();
       if(typeof renderChapters==='function')renderChapters();
       if(typeof loadEditor==='function')loadEditor();
       root.renderTags?.();root.renderFacts?.();
+      root.rememberAccountRecentProject?.(connection,{id:projectId,cloudId:projectId,source:'cloud',title:state.manifest.project.title,type:state.manifest.project.type});
       if(current.pending)void sync().catch(()=>{});
       return true;
-    }catch(error){store.close();throw error;}
+    }catch(error){await lease.release();store?.close();throw error;}
   }
   async function restore() {
     const query=new URLSearchParams(root.location.search);
@@ -195,8 +187,11 @@
     if(!profile)throw new Error('Database profile नहीं मिला। Home पर connection खोलें।');
     const connected=await root.LmDatabaseProfiles.resume(profile.id).catch(()=>null);
     const offline={manifest:async()=>{const error=new Error('Connection फिर से खोलें।');error.status=0;throw error;},apply:async()=>{const error=new Error('Connection फिर से खोलें।');error.status=0;error.code='disconnected';throw error;}};
-    return open(connected||{profile,scopeId:JSON.stringify([profile.instanceId,profile.userId,profile.id]),adapter:offline},query.get('databaseProject'),
-      {documentId:rememberedDocument(profile.id,query.get('databaseProject'))});
+    const projectId=query.get('databaseProject');
+    const options={documentId:rememberedDocument(profile.id,projectId)};
+    if(connected)try{return await open(connected,projectId,options);}
+    catch(error){if(error.status!==0)throw error;}
+    return open({profile,scopeId:JSON.stringify([profile.instanceId,profile.userId,profile.id]),adapter:offline,offline:true},projectId,options);
   }
   function rememberedDocument(profileId,projectId){
     try {
@@ -210,13 +205,20 @@
   }
   async function save({skipEditorFlush=false}={}) {
     const captured=current;if(!captured)return;
+    if(captured.sessionLost)throw new Error('Project session ended. Reopen this project.');
     const document=activeEditorDocument();
     if(!skipEditorFlush && typeof flushEditorHTMLMemoryCommit==='function')await flushEditorHTMLMemoryCommit();
     if(current!==captured || document?.id!==activeEditorDocument()?.id)throw new Error('Project या document बदल गया है।');
     if(!document || (!isDraftActive()&&!isChapterEditDraftActive()))return;
     const text=getCleanEditorText();
     const html=getCleanEditorHTML();
-    await captured.workspace.saveDocument(captured.projectId,document.id,text);
+    const state=await captured.workspace.read(captured.projectId);
+    const stored=state.documents[document.id]?.metadata.settings||{};
+    const preferences=root.LmProjectData.documentSettings(document);
+    const settings=isChapterEditDraftActive()?{...stored,documentSettings:{...stored.documentSettings,...preferences}}:{...stored,...preferences};
+    const previous=state.documents[document.id];
+    if(root.LmParagraphModel.toText(previous.paragraphs)===text&&JSON.stringify(stored)===JSON.stringify(settings))return;
+    await captured.workspace.transaction(captured.projectId,[{id:document.id,text,settings}]);
     if(document.id===activeEditorDocument()?.id && getCleanEditorHTML()===html)activeEditorDocument().content=html;
     const status=await captured.workspace.status(captured.projectId);
     if(current===captured){captured.pending=status.pending;remember();renderStorageControls();}
@@ -243,13 +245,44 @@
     }
     }finally{if(editor && documentItem?.id===activeEditorDocument()?.id)editor.contentEditable=editable;}
   }
+  function canRetry(error){
+    return !error || [0,408,423,429].includes(error.status) || error.status>=500;
+  }
+  function retryPending(){
+    const captured=current;
+    if(!captured||captured.sessionLost||!canRetry(captured.error)||root.navigator.onLine===false)return;
+    if(captured.connection.offline){
+      if(captured.reconnecting)return;
+      captured.reconnecting=(async()=>{
+        const connection=await root.LmDatabaseProfiles.resume(captured.profile.id);
+        if(connection&&current===captured)await open(connection,captured.projectId,{documentId:activeEditorDocument()?.id});
+      })().catch(error=>{if(error.status===401||error.status===403)captured.error={status:error.status,code:error.code};})
+        .finally(()=>{captured.reconnecting=null;});
+    }else if(captured.pending)void sync().catch(()=>{});
+  }
+  root.addEventListener('online',retryPending);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)retryPending();});
   async function sync(){
-    const captured=current;if(!captured)return;
-    try{await captured.workspace.flush(captured.projectId);}
-    finally{
-      const status=await captured.workspace.status(captured.projectId);
-      if(current===captured){captured.pending=status.pending;captured.error=status.lastError;renderStorageControls();if(getCleanEditorHTML()===lastSavedChapterHTML)setSaveStatusDot('saved',label());}
-    }
+    const captured=current;
+    if(!captured||captured.sessionLost)return;
+    if(captured.syncing)return captured.syncing;
+    clearTimeout(captured.retryTimer);
+    captured.syncing=(async()=>{
+      try{await captured.workspace.flush(captured.projectId);}
+      finally{
+        const status=await captured.workspace.status(captured.projectId);
+        if(current===captured){
+          captured.pending=status.pending;captured.error=status.lastError;
+          if(captured.pending && canRetry(captured.error) && !captured.sessionLost && root.navigator.onLine!==false){
+            captured.retryDelay=Math.min(60000,(captured.retryDelay||1000)*2);
+            captured.retryTimer=setTimeout(()=>{if(current===captured)retryPending();},captured.retryDelay);
+          }else captured.retryDelay=0;
+          renderStorageControls();
+          if(getCleanEditorHTML()===lastSavedChapterHTML)setSaveStatusDot('saved',label());
+        }
+      }
+    })().finally(()=>{captured.syncing=null;});
+    return captured.syncing;
   }
   function refreshProject(){
     const captured=current;
@@ -447,6 +480,20 @@
     }catch(error){showMiniReminder(error.message);return false;}
     finally{input.disabled=false;}
   }
+  async function openSyncStatus(){
+    if(!current)return;
+    try{
+      if(current.error?.code==='revision_conflict')return await resolveConflict();
+      if(current.connection.offline||[401,403].includes(current.error?.status))return root.openCloudLogin();
+      const choice=await root.requestAdvancedSettingsDecision({
+        title:'Cloud sync',
+        message:label(),
+        actions:[{value:false,label:'Close'},{value:'export',label:'Export recovery copy'},{value:'retry',label:'Retry sync'}]
+      });
+      if(choice==='export')await exportRecovery();
+      if(choice==='retry'){await retryMetadata();await refreshProject();}
+    }catch(error){root.showMiniReminder?.(error.message);}
+  }
   async function resolveConflict(){
     const captured=current;if(!captured)return;
     await save();try{await sync();}catch{}
@@ -468,6 +515,7 @@
   }
   function stageMetadata(owner,datasets){
     const captured=current;if(!captured)return Promise.resolve(false);
+    if(captured.sessionLost)return Promise.reject(new Error('Project session ended. Reopen this project.'));
     if(datasets.some(dataset=>dataset.kind==='naming-entry'))captured.namingSummary=null;
     const snapshot=structuredClone(datasets);captured.metadataInFlight++;
     setSidePanelSaveLine('busy','Metadata इस डिवाइस पर save हो रही है');
@@ -485,13 +533,14 @@
     const {categories,entries,...settings}=data;
     return stageMetadata('naming',[{kind:'naming-category',entries:categories,removeMissing:options.allowCategoryRemoval===true},
       {kind:'naming-entry',entries,removeMissing:options.allowEntryRemoval===true},
-      {kind:'project-settings',entries:[{...settings,id:'naming-state'}]}]);
+      {kind:'project-settings',entries:[{...settings,id:'naming-state',categoryIds:categories.map(row=>row.id),entryIds:entries.map(row=>row.id)}]}]);
   }
   async function persistAdvancedSettings({autoScroll,autoScrollFields,formatting,activeSettings}={}){
     const captured=current;if(!captured)return;
+    if(captured.sessionLost)throw new Error('Project session ended. Reopen this project.');
     const activeId=activeEditorDocument()?.id;
     const projectSettings=structuredClone({id:'editor-advanced',autoScroll:projectManifest.autoScroll,
-      globalTextFormatting:projectManifest.globalTextFormatting,smartPaste:projectManifest.smartPaste});
+      globalTextFormatting:projectManifest.globalTextFormatting,smartPaste:projectManifest.smartPaste,preferences:root.LmProjectData.preferences()});
     const state=await captured.workspace.read(captured.projectId);
     if(current!==captured)throw new Error('Project changed while saving settings.');
     const changes=[];
@@ -508,7 +557,12 @@
         target.editorSettings=draft.editorSettings;
       }
       if(formatting)target.formatting=formatting;
-      if(activeSettings&&id===activeId)target.editorSettings=activeSettings;
+      if(activeSettings&&id===activeId){
+        target.editorSettings=activeSettings;
+        const active=activeEditorDocument();
+        Object.assign(target,root.LmProjectData.documentSettings(active));
+        target.editorSettings=activeSettings;
+      }
       if(kind==='recovery')settings.documentSettings=target;
       changes.push({id,settings,settingsOnly:true});
     }
@@ -528,6 +582,7 @@
     await root.lmAdvancedWordEditing?.flushPending();
     await captured.metadataQueue.catch(()=>{});
     if(captured.metadataFailures.size)throw new Error('पहले unsaved metadata retry करें।');
+    await persistAdvancedSettings();
     await save();
   }
   async function retryMetadata(){
@@ -602,11 +657,34 @@
     });
     navigation=task.catch(()=>{});return task;
   }
+  function changeTrash(indexes,{restore=false,purge=false}={}){
+    const captured=current,list=restore||purge?chapterTrashDrafts:chapterDrafts;
+    const ids=[...new Set(indexes)].map(index=>list[index]?.id).filter(Boolean);
+    const task=navigation.then(async()=>{
+      if(!captured||current!==captured||!ids.length)return;
+      await prepareLeave();
+      const state=await captured.workspace.read(captured.projectId);
+      const activeRows=Object.values(state.documents).filter(item=>!item.metadata.deleted&&['chapter','draft'].includes(item.metadata.kind));
+      if(!restore&&!purge&&activeRows.every(item=>ids.includes(item.metadata.id)))throw new Error('Keep at least one chapter or draft.');
+      for(const id of ids)await captured.workspace.ensureDocument(captured.projectId,id);
+      const latest=await captured.workspace.read(captured.projectId);
+      const changes=ids.map(id=>{
+        const item=latest.documents[id];
+        if(!item||item.metadata.deleted||item.metadata.kind!==(restore||purge?'trash':'draft'))throw new Error('Draft changed. Refresh and retry.');
+        return purge?{id,deleted:true}:{id,kind:restore?'draft':'trash',partId:null,
+          settings:{...item.metadata.settings,deletedAt:restore?null:new Date().toISOString()}};
+      });
+      await captured.workspace.transaction(captured.projectId,changes);
+      selectedDraftIndexes.clear();selectedTrashDraftIndexes.clear();
+      closeDraftActionsPanel();
+      await repaint(captured,restore?ids[0]:undefined);void sync().catch(()=>{});
+    });navigation=task.catch(()=>{});return task;
+  }
   function navigate(kind,index){
     const captured=current;
     const task=navigation.then(async()=>{
       if(!captured || current!==captured)return;
-      const list=kind==='draft'?chapterDrafts:chapters;
+      const list=kind==='trash'?chapterTrashDrafts:kind==='draft'?chapterDrafts:chapters;
       if(!Number.isInteger(index)||index<0||index>=list.length)return;
       const editor=document.getElementById('editor'),oldId=activeEditorDocument()?.id,editable=editor?.contentEditable;
       if(editor)editor.contentEditable='false';
@@ -627,7 +705,7 @@
     if(current!==captured)throw new Error('Project changed during scan.');
     return paragraphs.length?root.LmParagraphModel.toText(paragraphs):'';
   }
-  const allowed=new Set(['pickExternalWorkspaceProject','showMyFolderLibrary','openChapterDetailsPanel','closeChapterDetailsPanel','moveChapterToDraft','openChapterRecentToDraftPanel','convertRecentChaptersToDraftFromPanel','adjustChapterToDraftCount','deletePartIfEmpty','deletePartKeepingChapters','applyEditorAutoScrollPanelSettingsToAllDocuments','toggleEditorAutoScrollClickReposition',
+  const allowed=new Set(['deleteDraftWithConfirm','deleteDraftBatchFromPanel','setDraftTrashMode','switchTrashDraft','openTrashDraftActionsPanel','restoreTrashDraftsByIndexes','restoreTrashDraftBatchFromPanel','permanentlyDeleteTrashDraftsByIndexes','permanentlyDeleteTrashDraftBatchFromPanel','pickExternalWorkspaceProject','showMyFolderLibrary','openChapterDetailsPanel','closeChapterDetailsPanel','moveChapterToDraft','openChapterRecentToDraftPanel','convertRecentChaptersToDraftFromPanel','adjustChapterToDraftCount','deletePartIfEmpty','deletePartKeepingChapters','applyEditorAutoScrollPanelSettingsToAllDocuments','toggleEditorAutoScrollClickReposition',
     'findTag','toggleToolDock','toggleDockSelect','toggleDockSelectFromTrigger','selectDockOption','toggleFontTools',
     'openWordEditingCollectSettings','openWordEditingTemporaryNames','adjustWordEditingCollectMinimum','openCategoryManagerPanel',
     'nextMatch','prevMatch','toggleReplacePanel','replaceOne','replaceAll','doSmartCopy','runAdvancedGlobalStyleApply',
@@ -656,6 +734,6 @@
     if(type==='drop'&&(event.target.closest?.('#workspaceFolderDropTarget,#homeWorkspaceFolderDropTarget')||root.textImportHasExternalDropPayload?.(event)))return;
     event.preventDefault();event.stopImmediatePropagation();
   },true);
-  root.LmDatabaseEditor=Object.freeze({active,open,restore,prepareNavigation,readDocumentText,projectIdentity:()=>current?.projectId||null,save,manualSave,sync,refreshProject,importTextDocuments,addDraft,navigate,transformAllDocuments,mergeDrafts,toggleRecovery,useRecovery,discardRecovery,promoteCurrent,promoteDraft,saveProjectInfo,savePart,deletePart,moveChaptersToDraft,addPart,commitTitle,resolveConflict,exportRecovery,persistNaming,persistAdvancedSettings,persistFacts,persistDictionary,retryMetadata,prepareLeave,stageMetadata,namingSummary:()=>current?.namingSummary||null,dictionaryPayload:()=>current?.dictionaryData||null,metadataBusy:()=>Boolean(current?.metadataInFlight),metadataUnsaved:()=>Boolean(current?.metadataInFlight||current?.metadataFailures?.size||root.lmAdvancedWordEditing?.hasPendingSave()),metadataFlush:()=>current?.metadataQueue||Promise.resolve(),leave,label,remember,
-    current:()=>current?{profileId:current.profile.id,projectId:current.projectId,pending:current.pending}:null});
+  root.LmDatabaseEditor=Object.freeze({active,open,restore,openSyncStatus,changeTrash,prepareNavigation,readDocumentText,projectIdentity:()=>current?.projectId||null,save,manualSave,sync,refreshProject,importTextDocuments,addDraft,navigate,transformAllDocuments,mergeDrafts,toggleRecovery,useRecovery,discardRecovery,promoteCurrent,promoteDraft,saveProjectInfo,savePart,deletePart,moveChaptersToDraft,addPart,commitTitle,resolveConflict,exportRecovery,persistNaming,persistAdvancedSettings,persistFacts,persistDictionary,retryMetadata,prepareLeave,stageMetadata,namingSummary:()=>current?.namingSummary||null,dictionaryPayload:()=>current?.dictionaryData||null,metadataBusy:()=>Boolean(current?.metadataInFlight),metadataUnsaved:()=>Boolean(current?.metadataInFlight||current?.metadataFailures?.size||root.lmAdvancedWordEditing?.hasPendingSave()),metadataFlush:()=>current?.metadataQueue||Promise.resolve(),leave,label,remember,
+    current:()=>current?{profileId:current.profile.id,projectId:current.projectId,pending:current.pending,sessionLost:!!current.sessionLost,offline:!!current.connection.offline,error:current.error}:null});
 })(window);

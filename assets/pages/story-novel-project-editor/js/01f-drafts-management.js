@@ -1,4 +1,5 @@
 async function switchTrashDraft(index) {
+  if(window.LmDatabaseEditor?.active())return window.LmDatabaseEditor.navigate('trash',index);
   if (!isDraftTrashMode || index < 0 || index >= chapterTrashDrafts.length) return;
   if (!(await loadTrashDraftContent(chapterTrashDrafts[index]))) {
     showMiniReminder('Trash draft content load नहीं हुआ; सुरक्षित रूप से switch रोक दिया गया।');
@@ -206,7 +207,7 @@ function openDraftActionsPanel(draftIndex, anchor = null) {
     </div>
     <div class="draft-panel-actions">
       <button class="part-save-btn" type="button" onclick="openSidebarDraftPromoteModePanel(${draftIndex}, this)">${escapeHtml(text().saveDraftAsChapter)}</button>
-      ${databaseMode ? '' : `<button class="part-delete-btn" type="button" ${canDeleteDraft ? `onclick="deleteDraftWithConfirm(${draftIndex})"` : 'disabled'}
+      ${`<button class="part-delete-btn" type="button" ${canDeleteDraft ? `onclick="deleteDraftWithConfirm(${draftIndex})"` : 'disabled'}
         title="${escapeHtml(deleteTitle)}" aria-label="${escapeHtml(deleteTitle)}">${escapeHtml(text().deleteDraft)}</button>`}
     </div>`;
 
@@ -1375,6 +1376,10 @@ function restoreEditorAfterTrashMode() {
 }
 
 async function setDraftTrashMode(enabled = true) {
+  if(window.LmDatabaseEditor?.active()){
+    if(enabled&&chapterTrashDrafts.length)return window.LmDatabaseEditor.navigate('trash',chapterTrashDrafts.length-1);
+    return window.LmDatabaseEditor.navigate(chapterDrafts.length?'draft':'chapter',0);
+  }
   if (enabled && !chapterTrashDrafts.length) {
     isDraftTrashMode = false;
     showMiniReminder(text().trashEmpty);

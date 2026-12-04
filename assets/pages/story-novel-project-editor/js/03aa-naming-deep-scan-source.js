@@ -31,20 +31,30 @@
   async function buildTextIndex(options = {}) {
     const databaseProject = window.LmDatabaseEditor?.projectIdentity();
     if (databaseProject) await window.LmDatabaseEditor.save();
-    const chapterList = Array.isArray(chapters) ? chapters : [];
-    const draftList = Array.isArray(chapterDrafts) ? chapterDrafts : [];
+    const chapterList = Array.isArray(chapters) ? chapters.slice() : [];
+    const draftList = Array.isArray(chapterDrafts) ? chapterDrafts.slice() : [];
     const chapterTexts = new Array(chapterList.length);
     const draftTexts = new Array(draftList.length);
     const chapterContentHashes = new Array(chapterList.length);
     const draftContentHashes = new Array(draftList.length);
     const readErrors = [];
+    const selectedChapters=options.chapterIndices ? new Set(options.chapterIndices) : null;
+    const selectedDrafts=options.draftIndices ? new Set(options.draftIndices) : null;
     const jobs = [
-      ...chapterList.map((item, index) => ({ item, index, type: 'chapter', textTarget: chapterTexts, hashTarget: chapterContentHashes })),
-      ...(options.includeDrafts === false ? [] : draftList.map((item, index) => ({ item, index, type: 'draft', textTarget: draftTexts, hashTarget: draftContentHashes })))
+      ...chapterList.map((item, index) => ({ item, index, type: 'chapter', textTarget: chapterTexts, hashTarget: chapterContentHashes })).filter(job=>!selectedChapters||selectedChapters.has(job.index)),
+      ...(options.includeDrafts === false ? [] : draftList.map((item, index) => ({ item, index, type: 'draft', textTarget: draftTexts, hashTarget: draftContentHashes })).filter(job=>!selectedDrafts||selectedDrafts.has(job.index)))
     ];
+    const structure=JSON.stringify([chapterList,draftList].map(items=>items.map(item=>[item.id,item.contentPath])));
+    const check=()=>{
+      if(databaseProject!==window.LmDatabaseEditor?.projectIdentity() ||
+        structure!==JSON.stringify([chapters,chapterDrafts].map(items=>items.map(item=>[item.id,item.contentPath])))){
+        throw new Error('Project or document structure changed during Naming scan. Retry the scan.');
+      }
+    };
     const batchSize = 10;
 
     for (let offset = 0; offset < jobs.length; offset += batchSize) {
+      check();
       await options.checkpoint?.();
       const batch = jobs.slice(offset, offset + batchSize);
       await Promise.all(batch.map(async job => {
@@ -71,6 +81,7 @@
       await new Promise(resolve => setTimeout(resolve, 0));
     }
 
+    check();
     return { chapterTexts, draftTexts, chapterContentHashes, draftContentHashes, readErrors };
   }
 

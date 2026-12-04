@@ -1321,7 +1321,8 @@ body.focus-mode .fact-detail-popover.is-focus-center-panel .fact-detail-descript
     top: 44px;
   }
 
-  .lm-id-editor-info-panel > .lm-id-save-status {
+  .lm-id-editor-info-panel > .lm-id-save-status,
+  .lm-id-editor-info-panel > #editor-save-indicators {
     position: absolute;
     top: 17px;
     right: 118px;

@@ -312,12 +312,25 @@ function supportsLocalProjectFolders() {
 function openProjectDB() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(PROJECT_DB_NAME, 1);
+    let expired = false;
+    const fail = message => {
+      expired = true;
+      clearTimeout(timer);
+      reject(new Error(message));
+    };
+    const timer = setTimeout(() => fail('Browser project storage did not respond. Your project files have not been deleted. Close other tabs for this site and try again.'), 10000);
 
     request.onupgradeneeded = () => {
       request.result.createObjectStore(PROJECT_DB_STORE);
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      clearTimeout(timer);
+      if (expired) { request.result.close(); return; }
+      request.result.onversionchange = () => request.result.close();
+      resolve(request.result);
+    };
+    request.onerror = () => { clearTimeout(timer); reject(request.error); };
+    request.onblocked = () => fail('Browser project storage is blocked by another tab. Close other tabs for this site and try again.');
   });
 }
 
@@ -326,26 +339,50 @@ async function readStoredDirectoryHandle(key = PROJECT_HANDLE_KEY) {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(PROJECT_DB_STORE, 'readonly');
     const request = transaction.objectStore(PROJECT_DB_STORE).get(key);
+    const timer = setTimeout(() => {
+      reject(new Error('Reading saved project folders timed out. Your project files have not been deleted.'));
+      transaction.abort();
+      db.close();
+    }, 10000);
 
     request.onsuccess = () => resolve(request.result || null);
     request.onerror = () => reject(request.error);
-    transaction.oncomplete = () => db.close();
+    transaction.oncomplete = () => { clearTimeout(timer); db.close(); };
+    transaction.onabort = transaction.onerror = () => {
+      clearTimeout(timer);
+      db.close();
+      reject(transaction.error || new Error('Could not read saved project folders.'));
+    };
   });
 }
 
 async function saveStoredDirectoryHandle(handle, key = PROJECT_HANDLE_KEY) {
   const db = await openProjectDB();
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction(PROJECT_DB_STORE, 'readwrite');
-    transaction.objectStore(PROJECT_DB_STORE).put(handle, key);
+    let transaction;
+    try {
+      transaction = db.transaction(PROJECT_DB_STORE, 'readwrite');
+      transaction.objectStore(PROJECT_DB_STORE).put(handle, key);
+    } catch (error) {
+      db.close();
+      reject(error);
+      return;
+    }
+    const timer = setTimeout(() => {
+      reject(new Error('Saving the browser folder connection timed out.'));
+      transaction.abort();
+      db.close();
+    }, 10000);
 
     transaction.oncomplete = () => {
+      clearTimeout(timer);
       db.close();
       resolve();
     };
-    transaction.onerror = () => {
+    transaction.onabort = transaction.onerror = () => {
+      clearTimeout(timer);
       db.close();
-      reject(transaction.error);
+      reject(transaction.error || new Error('Saving the browser folder connection was aborted.'));
     };
   });
 }
@@ -454,7 +491,20 @@ function splitProjectPath(path) {
     .filter(Boolean);
 }
 
+function syncProjectStorageRoute(binding) {
+  if (typeof window === 'undefined' || !window.location || !window.history) return;
+  const url = new URL(window.location.href);
+  if (!/(?:story-novel-project-editor|news-article-editor)\.html$/i.test(url.pathname)) return;
+  for (const key of ['databaseProfile','databaseProject','linkedProfile','linkedProject','localProfile','localProject']) url.searchParams.delete(key);
+  if (binding?.mode === 'hybrid') {
+    url.searchParams.set('linkedProfile',binding.profileId);
+    url.searchParams.set('linkedProject',binding.remoteProjectId);
+  }
+  window.history.replaceState({},'',url);
+}
+
 function setActiveProjectFolder(handle) {
+  window.LmLinkedReview?.releaseActive(handle);
   window.LmDatabaseEditor?.leave({ clearRoute: Boolean(handle) });
   projectDirectoryHandle = handle;
   if (!handle) window.LmFolderSync?.releaseLocalEditor();
@@ -806,6 +856,7 @@ async function writeProjectManifest(manifest = chaptersToManifest(), options = {
   await writeFileText(manifestHandle, manifestPayload);
   if (await readFileText(manifestHandle) !== manifestPayload) throw new Error('Project manifest verification failed.');
   cacheProjectManifest(projectManifest);
+  await window.LmProjectData?.writeFolder();
   await window.LmInitialRendering?.syncLeftPanelData?.();
 }
 
@@ -867,8 +918,13 @@ async function writeNewsDeskProjectDataToDirectory(directoryHandle, state) {
   await writeFileText(dataHandle, JSON.stringify(state, null, 2));
 }
 
-async function activateNewsProjectHandle(newsHandle, typeFolderName, manifest) {
+async function activateNewsProjectHandle(newsHandle, typeFolderName, manifest, options={}) {
+  await window.LmLinkedReview?.beforeOpen(newsHandle,options);
+  manifest=await readProjectManifestFromDirectory(newsHandle);
   setActiveProjectFolder(newsHandle);
+  const binding=window.LmLinkedReview?.bindingFor?.(newsHandle);
+  if(binding)window.LmProjectRepository?.sessions.activate(binding);
+  syncProjectStorageRoute(binding);
   setActiveProjectTypeFolderName(typeFolderName);
   projectManifest = normalizeProjectManifest(manifest);
   await saveProjectHandle(newsHandle);
@@ -1386,7 +1442,11 @@ function saveNamingData(options = {}) {
 
 async function loadLocalProject(handle, shouldStoreHandle = true, options = {}) {
   if (window.LmDatabaseEditor?.active()) await window.LmDatabaseEditor.prepareLeave();
-  await window.LmFolderSync?.holdLocalEditor();
+  await window.LmLinkedReview?.beforeOpen(handle,{connection:options.linkedConnection,localOnly:options.localOnly});
+  if(window.LmDatabaseEditor?.active())window.LmDatabaseEditor.leave({clearRoute:true});
+  try {
+  window.LmLinkedReview?.releaseActive(handle);
+  await window.LmFolderSync?.holdLocalEditor(handle);
   isProjectDataLoading = true;
   clearTimeout(autoSaveTimer);
   if (typeof stopTimedAutoSave === 'function') stopTimedAutoSave();
@@ -1457,6 +1517,7 @@ async function loadLocalProject(handle, shouldStoreHandle = true, options = {}) 
   ));
   window.LmFirstProjectOpenMismatchRepair?.begin?.(handle);
   loadPasteCopySettings();
+  await window.LmProjectData?.loadFolder(handle);
   loadAutoScrollSettingsFromManifest();
   if (savedEditorTarget) {
     restoreSavedActiveEditorTarget(savedEditorTarget);
@@ -1495,7 +1556,17 @@ async function loadLocalProject(handle, shouldStoreHandle = true, options = {}) 
   localStorage.setItem(PROJECT_FOLDER_KEY, handle.name || '');
   setActiveProjectTypeFolderName(nextTypeFolderName);
   cacheProjectManifest(projectManifest);
+  const binding=window.LmLinkedReview?.bindingFor?.(handle);
+  if(binding)window.LmProjectRepository?.sessions.activate(binding);
+  else window.LmProjectRepository?.activateFolder(handle);
+  syncProjectStorageRoute(binding);
   hasStoredChapters = false;
   isProjectDataLoading = false;
+  if(typeof warmLocalExternalLibrary==='function')warmLocalExternalLibrary();
   return true;
+  } catch(error) {
+    window.LmLinkedReview?.abortOpen(handle);
+    isProjectDataLoading=false;
+    throw error;
+  }
 }

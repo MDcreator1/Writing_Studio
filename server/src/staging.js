@@ -53,7 +53,7 @@ export function staging(database, service) {
         return {index};
       });
     },
-    async commit(actor,projectId,operationId) {
+    async commit(actor,projectId,operationId,sessionId) {
       const snapshot=await transaction(async client=>{
         const row=await access(client,actor,projectId,operationId);
         if(row.committed)return {committed:true};
@@ -67,7 +67,7 @@ export function staging(database, service) {
         return {batch};
       });
       if(snapshot.committed)return service.receipt(actor,projectId,operationId);
-      const receipt=await service.apply(actor,projectId,snapshot.batch,{staged:true});
+      const receipt=await service.apply(actor,projectId,snapshot.batch,{staged:true,sessionId});
       await transaction(async client=>{
         await access(client,actor,projectId,operationId);
         await client.query('UPDATE staged_batches SET committed=true WHERE project_id=$1 AND operation_id=$2',[projectId,operationId]);

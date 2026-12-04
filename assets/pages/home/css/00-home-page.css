@@ -166,15 +166,27 @@
 }
 
 .home-recent-projects-list .story-library-story-btn {
-  min-height: 54px;
-  padding: 11px 12px;
-  border-color: var(--lm-home-panel-border);
-  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
+  min-height: 0;
+  padding: 9px 10px;
+  border-color: color-mix(in srgb, var(--accent) 12%, var(--border));
+  background: color-mix(in srgb, var(--surface-soft) 65%, transparent);
 }
 
 .home-recent-projects-list .story-library-story-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--lm-shadow-action-hover);
+  background: var(--accent-soft);
+}
+
+.home-recent-projects-list .story-library-action-row > .story-library-story-btn {
+  padding-right: 46px;
+}
+
+.home-recent-projects-list .story-library-action-row > .story-library-row-action {
+  right: 8px;
+  color: var(--muted);
+}
+
+.home-recent-projects-list .story-library-row-action:hover {
+  color: var(--accent);
 }
 
 .home-recent-projects-empty {

@@ -655,15 +655,16 @@
 
   async function rebuildAllNamingDocumentStates(options = {}) {
     await ensureFullNamingData();
-    namingIndex = createNamingIndex(namingData, { isFull: true });
+    const previousTotals=namingIndex?.storyMentionCounts||{};
+    namingIndex = createNamingIndex(namingData, { isFull: true,storyMentionCounts:previousTotals });
     const documents = [
       ...(Array.isArray(chapters) ? chapters.map((item, index) => ({ item, index, kind: 'chapter' })) : []),
       ...(Array.isArray(chapterDrafts) ? chapterDrafts.map((item, index) => ({ item, index, kind: 'draft' })) : [])
-    ];
+    ].filter(item=>!options.scanPlan||(item.kind==='draft'?options.scanPlan.draftIndices:options.scanPlan.chapterIndices).includes(item.index));
     const sourceIndex = options.sourceIndex || await window.LmNamingDeepScanSource.buildTextIndex({
       onProgress: ({ loaded, total }) => options.onProgress?.({ phase: 'reading', loaded, total })
     });
-    const repairedSources = await window.LmNamingDeepScanSource?.repairDraftSourcesSeenInChapters?.({
+    const repairedSources = options.scanPlan?.names==='orphan' || options.scanPlan?.limited || ['presence','counts'].includes(options.scanPlan?.operation) ? null : await window.LmNamingDeepScanSource?.repairDraftSourcesSeenInChapters?.({
       entries: namingData.entries,
       sourceIndex,
       triggerTexts: sourceIndex.chapterTexts
@@ -671,18 +672,23 @@
     if (repairedSources?.updatedCount) {
       namingData = normalizeNamingData(namingData);
       fullNamingData = namingData;
-      namingIndex = createNamingIndex(namingData, { isFull: true });
+      namingIndex = createNamingIndex(namingData, { isFull: true,storyMentionCounts:previousTotals });
       namingMode = 'full';
       await writeNamingDataToProject({ authoritativeData: namingData });
     }
+    if(options.scanPlan?.operation==='source')return {scannedDocuments:documents.length,writtenSnapshots:0};
     const documentStates = {};
     const storyMentionCounts = {};
-    const projections = documents.map(({ item, index, kind }) => {
+    const candidateEntries=options.scanPlan?.names==='orphan'
+      ? namingIndex.entries.filter(entry=>options.scanPlan.entryIds.includes(entry.id)) : namingIndex.entries;
+    const scanMemory=await window.LmNamingScanMemory?.create(candidateEntries);
+    const projections = documents.filter(({index,kind})=>typeof (kind==='draft'?sourceIndex.draftTexts[index]:sourceIndex.chapterTexts[index])==='string').map(({ item, index, kind }) => {
       const identity = namingDocumentIdentity(item, kind, index);
       const value = kind === 'draft' ? sourceIndex.draftTexts[index] : sourceIndex.chapterTexts[index];
       const contentHash = kind === 'draft' ? sourceIndex.draftContentHashes?.[index] : sourceIndex.chapterContentHashes?.[index];
-      const matching = namingIndex.entries.filter(entry => {
-        const count = nameUseCountInText(entry, value);
+      const cachedCounts=scanMemory?.counts(identity.key,contentHash,value);
+      const matching = candidateEntries.filter(entry => {
+        const count = cachedCounts ? (cachedCounts[entry.id]||0) : window.LmNamingMatcher ? (options.scanPlan?.operation==='presence'?Number(window.LmNamingMatcher.has(entry,value)):window.LmNamingMatcher.count(entry,value)) : nameUseCountInText(entry, value);
         if (!count) return false;
         storyMentionCounts[entry.id] = (storyMentionCounts[entry.id] || 0) + count;
         return true;
@@ -696,8 +702,9 @@
       documentStates[identity.key] = { kind, index, title: item.title || '', categories };
       return { identity, value, matching, documentSource: contentHash ? { contentHash } : undefined };
     });
-    namingIndex.storyMentionCounts = storyMentionCounts;
-    if (window.LmDatabaseEditor?.active()) {
+    if(options.scanPlan?.names!=='orphan'&&!options.scanPlan?.limited&&options.scanPlan?.operation!=='presence'&&!sourceIndex.readErrors?.length)namingIndex.storyMentionCounts = storyMentionCounts;
+    await scanMemory?.save();
+    if (options.scanPlan?.names==='orphan' || window.LmDatabaseEditor?.active()) {
       return { documentStates, scannedDocuments: documents.length, writtenSnapshots: 0, scope: options.scope };
     }
     const namingSource = await fingerprint(PROJECT_NAMING_FILE, { contentHash: true });
@@ -708,7 +715,7 @@
     for (let offset = 0; offset < selectedProjections.length; offset += batchSize) {
       const batch = selectedProjections.slice(offset, offset + batchSize);
       await Promise.all(batch.map(projection => writeNamingSnapshot(projection.identity, projection.value, projection.matching, {
-        storyMentionCounts,
+        storyMentionCounts:namingIndex.storyMentionCounts,
         namingSource,
         documentSource: projection.documentSource
       })));

@@ -37,33 +37,53 @@ async function restoreProjectFromWorkspaceFolder() {
   return false;
 }
 
+let guestWorkspaceRestoreTask=null;
+async function ensureGuestWorkspaceContext(){
+  if(workspaceDirectoryHandle)return workspaceDirectoryHandle;
+  if(guestWorkspaceRestoreTask)return guestWorkspaceRestoreTask;
+  const task=(async()=>{
+    try{
+      const handle=await boundedProjectFolderRead(()=>readWorkspaceHandle());
+      if(!handle||!await boundedProjectFolderRead(()=>verifyProjectPermission(handle,false)))return null;
+      // Restore navigation context only; never replace the selected project or account.
+      if(!workspaceDirectoryHandle)workspaceDirectoryHandle=handle;
+      return workspaceDirectoryHandle;
+    }catch(error){console.warn('Guest workspace context unavailable:',error.message);return null;}
+  })();
+  guestWorkspaceRestoreTask=task;
+  try{return await task;}finally{if(guestWorkspaceRestoreTask===task)guestWorkspaceRestoreTask=null;}
+}
+
 async function restoreLocalProject() {
   if (!supportsLocalProjectFolders()) return false;
-
-  const workspaceHandle = await readWorkspaceHandle();
-  if (workspaceHandle && await verifyProjectPermission(workspaceHandle)) {
+  async function restoreWorkspace(expectedProject) {
+    const workspaceHandle = await readWorkspaceHandle();
+    if (!workspaceHandle || !await boundedProjectFolderRead(() => verifyProjectPermission(workspaceHandle))) return;
+    if (projectDirectoryHandle !== expectedProject) return;
     workspaceDirectoryHandle = workspaceHandle;
     localStorage.setItem(WORKSPACE_FOLDER_KEY, workspaceHandle.name || '');
+    if (typeof warmLocalExternalLibrary === 'function') warmLocalExternalLibrary();
   }
 
   const handle = await readProjectHandle();
-  if (!handle) return restoreProjectFromWorkspaceFolder();
-
-  setActiveProjectFolder(handle);
-  localStorage.setItem(PROJECT_FOLDER_KEY, handle.name || '');
-  activeProjectTypeFolderName = localStorage.getItem(PROJECT_TYPE_FOLDER_KEY) || '';
-
-  if (!(await verifyProjectPermission(handle))) {
-    setActiveProjectFolder(null);
-    return restoreProjectFromWorkspaceFolder();
+  if (handle) {
+    let permitted = false;
+    try { permitted = await boundedProjectFolderRead(() => verifyProjectPermission(handle)); }
+    catch (error) { console.warn('Saved project folder permission is unavailable:', error); }
+    if (permitted) {
+      setActiveProjectFolder(handle);
+      localStorage.setItem(PROJECT_FOLDER_KEY, handle.name || '');
+      activeProjectTypeFolderName = localStorage.getItem(PROJECT_TYPE_FOLDER_KEY) || '';
+      const loaded = await loadLocalProject(handle, false, { typeFolderName: activeProjectTypeFolderName });
+      if (loaded) {
+        // A stale, unrelated workspace handle must not delay the active story.
+        void restoreWorkspace(handle).catch(error => console.warn('Saved workspace unavailable:', error));
+        return true;
+      }
+    }
   }
-
-  const loaded = await loadLocalProject(handle, false, { typeFolderName: activeProjectTypeFolderName });
-  if (!loaded) {
-    await deleteStoredDirectoryHandle(PROJECT_HANDLE_KEY);
-    return restoreProjectFromWorkspaceFolder();
-  }
-  return true;
+  await restoreWorkspace(projectDirectoryHandle).catch(error => console.warn('Saved workspace unavailable:', error));
+  return restoreProjectFromWorkspaceFolder();
 }
 
 function clearActiveStoryState() {
@@ -105,6 +125,7 @@ function clearActiveStoryState() {
 }
 
 async function loadWorkspaceFolder(handle) {
+  if(typeof setLocalProjectSession==='function')setLocalProjectSession(!window.LmDatabasePanel?.homeConnection()||Boolean(window.LmDatabasePanel?.homeLocalOnly?.()));
   workspaceDirectoryHandle = handle;
   await saveWorkspaceHandle(handle);
   await deleteStoredDirectoryHandle(PROJECT_HANDLE_KEY);
@@ -112,6 +133,11 @@ async function loadWorkspaceFolder(handle) {
   localStorage.setItem(WORKSPACE_FOLDER_KEY, handle.name || '');
   clearActiveStoryState();
   window.LmDatabasePanel?.updateHomeStorage();
+  if (typeof localProjectLibraryRoot === 'function' && localProjectLibraryRoot()) {
+    try { await withProjectHistoryLock(() => readProjectHistoryEntries()); }
+    catch (error) { console.warn('Local project library initialization failed:', error); showMiniReminder(error.message); }
+  }
+  if(typeof warmLocalExternalLibrary==='function')warmLocalExternalLibrary();
 }
 
 function chaptersForStorage() {
@@ -230,6 +256,7 @@ function persistProjectManifestSnapshot() {
   manifest.updatedAt = new Date().toISOString();
   projectManifest = manifest;
   cacheProjectManifest(manifest);
+  window.LmProjectData?.scheduleSave();
   return manifest;
 }
 
@@ -1423,6 +1450,11 @@ function setWorkspaceFolderFeedback(message, needsPermission = false) {
 }
 
 async function connectSelectedWorkspaceFolder(handle) {
+  if(!isHomePage()&&(window.LmDatabaseEditor?.active()||new URLSearchParams(window.location.search).has('databaseProject')||new URLSearchParams(window.location.search).has('linkedProject'))){
+    hideProjectGate();
+    showMiniReminder('Open Home to choose a workspace. Your cloud account is still connected.');
+    return;
+  }
   showAppLoader(text().loadingProject);
   const databaseSession = window.LmDatabaseEditor?.current();
   if (databaseSession) await window.LmDatabaseEditor.prepareLeave();
@@ -1518,6 +1550,11 @@ async function allowSelectedWorkspaceFolder() {
 }
 
 async function selectLocalProjectFolder() {
+  if(!isHomePage()){
+    hideProjectGate();
+    if(typeof showEditorProjectLoadFailure==='function')showEditorProjectLoadFailure('Choose a workspace from Home. Your current account and project connection have been preserved.');
+    return;
+  }
   if(isHomePage()&&window.LmDatabasePanel?.homeConnection()){
     showMiniReminder('दूसरा Local workspace खोलने से पहले Database connection बंद करें।');
     return;

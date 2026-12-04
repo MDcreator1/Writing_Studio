@@ -720,6 +720,7 @@ function applyDraftNamingCleanupDecision(entries = [], action = 'keep', deletedA
 }
 
 async function deleteDraftsByIndexes(indexes = [], loaderLabel = text().deleteDrafts, options = {}) {
+  if(window.LmDatabaseEditor?.active())return window.LmDatabaseEditor.changeTrash(indexes);
   const execute = () => deleteDraftsByIndexesWithProgress(indexes, loaderLabel, options);
   return window.LmDraftProgress ? window.LmDraftProgress.run(loaderLabel, indexes.length, execute) : execute();
 }
@@ -919,6 +920,7 @@ function trashDraftBatchIndexes() {
 }
 
 async function restoreTrashDraftsByIndexes(indexes = [], loaderLabel = text().restoreDrafts) {
+  if(window.LmDatabaseEditor?.active())return window.LmDatabaseEditor.changeTrash(indexes,{restore:true});
   chapterDrafts = normalizeDrafts(chapterDrafts);
   chapterTrashDrafts = normalizeTrashDrafts(chapterTrashDrafts);
   const restoreIndexes = [...new Set(indexes)]
@@ -1018,6 +1020,7 @@ async function restoreTrashDraftBatchFromPanel() {
 }
 
 async function permanentlyDeleteTrashDraftsByIndexes(indexes = [], loaderLabel = text().permanentlyDeleteDrafts) {
+  if(window.LmDatabaseEditor?.active())return window.LmDatabaseEditor.changeTrash(indexes,{purge:true});
   chapterTrashDrafts = normalizeTrashDrafts(chapterTrashDrafts);
   const deleteIndexes = [...new Set(indexes)]
     .filter(index => Number.isInteger(index) && index >= 0 && index < chapterTrashDrafts.length)

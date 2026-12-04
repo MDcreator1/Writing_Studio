@@ -25,7 +25,7 @@
     const panel = document.createElement('dialog');
     panel.className = 'text-import-progress draft-operation-progress';
     panel.setAttribute('aria-label', title);
-    panel.innerHTML = '<div class="text-import-progress-heading"><span class="text-import-progress-spinner" aria-hidden="true"></span><h2></h2></div><p class="text-import-progress-status" role="status" aria-live="polite"></p><progress aria-label="Current step progress"></progress><div class="text-import-progress-count"><span></span></div><p>कृपया प्रक्रिया पूरी होने तक प्रतीक्षा करें।</p>';
+    panel.innerHTML = '<div class="text-import-progress-heading"><span class="text-import-progress-spinner" aria-hidden="true"></span><h2></h2></div><p class="text-import-progress-status" role="status" aria-live="polite"></p><progress aria-label="Current step progress"></progress><div class="text-import-progress-count"><span></span></div>';
     panel.querySelector('h2').textContent = title;
     const operation = { panel, total, status: panel.querySelector('[role="status"]'), bar: panel.querySelector('progress'), count: panel.querySelector('.text-import-progress-count span') };
     const preventClose = event => event.preventDefault();

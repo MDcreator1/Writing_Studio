@@ -6,6 +6,9 @@ import { schemaVersion } from './db.js';
 import { storage } from './storage.js';
 import { promisify } from 'node:util';
 import { staging } from './staging.js';
+import { projectSessions } from './project-sessions.js';
+import { recentProjects } from './recent-projects.js';
+import { projectLinks } from './project-links.js';
 
 export function tokenDigest(token) { return createHash('sha256').update(token).digest('hex'); }
 
@@ -16,6 +19,9 @@ export function createApi({ database, tokens, instanceId, allowedOrigins = [], m
   const admin = cloudAdministration(database, accounts, { envKey: adminEnvKey });
   const service = storage(database);
   const uploads = staging(database,service);
+  const projectSession = projectSessions(database);
+  const recentProjectService = recentProjects(database);
+  const projectLinkService = projectLinks(database);
   const rates = new Map();
   const sessions = new Map();
   const loginAttempts = new Map();
@@ -60,7 +66,7 @@ export function createApi({ database, tokens, instanceId, allowedOrigins = [], m
       }
       if (request.method === 'OPTIONS') {
         response.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-        response.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type');
+        response.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type,X-Project-Session');
         response.writeHead(204); response.end(); return;
       }
       const url = new URL(request.url, 'http://localhost');
@@ -68,7 +74,7 @@ export function createApi({ database, tokens, instanceId, allowedOrigins = [], m
       check(segments[0] === 'api' && segments[1] === 'v1', 'Route not found.', 404, 'not_found');
       if (request.method === 'GET' && segments.length === 3 && segments[2] === 'capabilities') return send(200, {
         protocolVersion: 1, schemaVersion, instanceId, maxBatchOperations: 1000, maxBodyBytes: maxBytes,
-        features: ['paragraph-records','revision-checks','operation-receipts','change-feed','metadata-records','staged-batches','owner-workspace','project-info','render-summaries',...(accounts.length?['cloud-login']:[])]
+        features: ['deleted-document-read','project-sessions','paragraph-records','revision-checks','operation-receipts','change-feed','metadata-records','staged-batches','owner-workspace','project-info','render-summaries',...(accounts.length?['cloud-login']:[])]
       });
       if(request.method==='POST' && ['/api/v1/login','/api/v1/register'].includes(url.pathname)){
         const registering=url.pathname.endsWith('/register');
@@ -167,6 +173,14 @@ export function createApi({ database, tokens, instanceId, allowedOrigins = [], m
         }
       }
       if (request.method === 'GET' && segments.length === 3 && segments[2] === 'me') return send(200, account?{userId:actor,role:account.role==='admin'?'admin':'user'}:{userId:actor});
+      if(url.pathname==='/api/v1/workspace/recent-projects'){
+        if(request.method==='GET')return send(200,await recentProjectService.list(actor));
+        if(request.method==='POST')return send(200,await recentProjectService.update(actor,await jsonBody(request)));
+      }
+      if(url.pathname==='/api/v1/workspace/project-links'){
+        if(request.method==='GET')return send(200,await projectLinkService.list(actor));
+        if(request.method==='POST')return send(200,await projectLinkService.update(actor,await jsonBody(request)));
+      }
       if(url.pathname==='/api/v1/workspace/external-projects'&&['GET','POST'].includes(request.method)){
         await service.workspace(actor);
         const rows=await database.withClient(async client=>{
@@ -199,19 +213,21 @@ export function createApi({ database, tokens, instanceId, allowedOrigins = [], m
           if (request.method === 'GET') {
             const after = url.searchParams.get('after'); if (after) uuid(after);
             const limit = numeric(url.searchParams.get('limit'),50,100); check(limit > 0,'Limit must be positive.');
-            return send(200, { projects: await service.listProjects(actor,after,limit) });
+            return send(200, { projects: await service.listProjects(actor,after,limit,{ administrator: account?.role === 'admin' }) });
           }
         }
         const projectId = uuid(segments[3]);
-        if(segments.length===5 && segments[4]==='delete' && request.method==='POST')return send(200,await service.deleteProject(actor,projectId,await jsonBody(request)));
+        const sessionId=request.headers['x-project-session'];
+        if(segments[4]==='session' && segments.length===6 && request.method==='POST')return send(200,await projectSession(actor,projectId,segments[5],await jsonBody(request),request.socket.remoteAddress));
+        if(segments.length===5 && segments[4]==='delete' && request.method==='POST')return send(200,await service.deleteProject(actor,projectId,await jsonBody(request),{sessionId}));
         if(segments[4]==='uploads'&&request.method==='POST'){
           const operationId=uuid(segments[5]);
           if(segments.length===6)return send(200,await uploads.begin(actor,projectId,operationId,await jsonBody(request)));
-          if(segments.length===7&&segments[6]==='commit')return send(200,await uploads.commit(actor,projectId,operationId));
+          if(segments.length===7&&segments[6]==='commit')return send(200,await uploads.commit(actor,projectId,operationId,sessionId));
           if(segments.length===8&&segments[6]==='chunks'&&/^\d+$/.test(segments[7]))return send(200,await uploads.chunk(actor,projectId,operationId,Number(segments[7]),await jsonBody(request)));
         }
         if (segments.length === 5 && request.method === 'GET' && segments[4] === 'manifest') return send(200,await service.manifest(actor,projectId));
-        if (segments.length === 5 && segments[4] === 'operations' && request.method === 'POST') return send(200,await service.apply(actor,projectId,await jsonBody(request)));
+        if (segments.length === 5 && segments[4] === 'operations' && request.method === 'POST') return send(200,await service.apply(actor,projectId,await jsonBody(request),{sessionId}));
         if (segments.length === 6 && segments[4] === 'operations' && request.method === 'GET') return send(200,await service.receipt(actor,projectId,segments[5]));
         if (segments.length === 5 && segments[4] === 'changes' && request.method === 'GET') {
           const after = numeric(url.searchParams.get('after'),0,2147483647);
@@ -221,9 +237,10 @@ export function createApi({ database, tokens, instanceId, allowedOrigins = [], m
       }
       if (segments[2] === 'documents' && (segments.length === 5 || (segments.length === 7 && segments[5] === 'around')) && segments[4] === 'paragraphs' && request.method === 'GET') {
         const revision = url.searchParams.get('revision'); const after = url.searchParams.get('after');
+        const includeDeleted=url.searchParams.get('includeDeleted');check(includeDeleted===null||includeDeleted==='1','Invalid deleted-document flag.');
         check(after === null || revision !== null, 'Continuation requires a document revision.');
         const limit = numeric(url.searchParams.get('limit'),50,100); check(limit>0,'Limit must be positive.');
-        return send(200,await service.paragraphs(actor,segments[3],revision===null?undefined:numeric(revision,0,2147483647),after===null?undefined:numeric(after,0,2147483647),limit,segments[6]));
+        return send(200,await service.paragraphs(actor,segments[3],revision===null?undefined:numeric(revision,0,2147483647),after===null?undefined:numeric(after,0,2147483647),limit,segments[6],{includeDeleted:includeDeleted==='1'}));
       }
       throw new ApiError(404,'not_found','Route not found.');
     } catch (error) {

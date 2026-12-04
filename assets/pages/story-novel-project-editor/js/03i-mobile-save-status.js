@@ -1,5 +1,5 @@
 (() => {
-  const status = document.getElementById('save-status');
+  const status = document.getElementById('editor-save-indicators') || document.getElementById('save-status');
   const header = document.getElementById('editor-info-panel');
   const promote = document.getElementById('promoteDraftBtn');
   if (!status || !header || !promote) return;

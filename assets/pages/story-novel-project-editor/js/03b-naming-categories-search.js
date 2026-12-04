@@ -1370,7 +1370,21 @@ function htmlToPlainText(html) {
   return tmp.textContent || '';
 }
 
+const namingEntryScansInProgress = new Set();
+
 async function scanStoryForNamingEntry(entryId) {
+  if (namingEntryScansInProgress.has(entryId)) return false;
+  namingEntryScansInProgress.add(entryId);
+  const updateButtons = busy => {
+    document.querySelectorAll('[data-naming-refresh-id]').forEach(button => {
+      if (button.dataset.namingRefreshId !== String(entryId)) return;
+      button.classList.toggle('is-processing', busy);
+      button.setAttribute('aria-busy', String(busy));
+      button.setAttribute('aria-disabled', String(busy));
+    });
+  };
+  updateButtons(true);
+  try {
   const scanProject = projectDirectoryHandle;
   const sourceIndex = await window.LmNamingDeepScanSource.buildTextIndex();
   await window.LmInitialRendering?.ensureFullNamingData?.();
@@ -1384,4 +1398,11 @@ async function scanStoryForNamingEntry(entryId) {
   await writeNamingDataToProject({ sourcePatches: { [entry.id]: entry.source } });
   renderTags();
   return Boolean(entry.source);
+  } catch (error) {
+    showMiniReminder(error.message || 'Naming scan failed. Try again.');
+    return false;
+  } finally {
+    namingEntryScansInProgress.delete(entryId);
+    updateButtons(false);
+  }
 }

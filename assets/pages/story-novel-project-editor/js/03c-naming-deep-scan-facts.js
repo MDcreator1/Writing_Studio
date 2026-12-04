@@ -225,8 +225,11 @@ function resolveDuplicateNamingTitles(groups) {
 }
 
 async function deepScanAllNamingEntries(buttonElement = null, options = {}) {
+  if(deepScanAllNamingEntries.running)return;
+  deepScanAllNamingEntries.running=true;
   const btn = buttonElement || document.getElementById('namingDeepScanBtn');
   const createDeepScanSavedNameMatcher = searchNames => {
+    if(window.LmNamingMatcher){const matcher=window.LmNamingMatcher.create(searchNames);return value=>matcher.has(value);}
     const expressions = searchNames.map(searchName => {
       const cleanedName = normalizeScanText(searchName);
       if (cleanedName.length < 2) return null;
@@ -260,7 +263,8 @@ async function deepScanAllNamingEntries(buttonElement = null, options = {}) {
     );
     namingData = preflightNamingData;
     if (scanProject !== (window.LmDatabaseEditor?.projectIdentity() || projectDirectoryHandle)) throw new Error('Project changed during Naming scan.');
-    const duplicateGroups = namingDuplicateTitleGroups(namingData.entries);
+    const scanPlan=window.LmNamingScanPolicy.plan();
+    const duplicateGroups = scanPlan.limited || scanPlan.names==='orphan' ? [] : namingDuplicateTitleGroups(namingData.entries);
     if (duplicateGroups.length) {
       setProgress(`${duplicateGroups.length} duplicate title group(s) need review…`, 2);
       const resolved = await resolveDuplicateNamingTitles(duplicateGroups);
@@ -271,6 +275,7 @@ async function deepScanAllNamingEntries(buttonElement = null, options = {}) {
       await writeNamingDataToProject({ authoritativeData: namingData, deduplicateDescriptionHistory: true, allowEntryRemoval: true });
     }
     const sourceIndex = await window.LmNamingDeepScanSource.buildTextIndex({
+      chapterIndices:scanPlan.chapterIndices,draftIndices:scanPlan.draftIndices,
       tolerateReadErrors: !window.LmDatabaseEditor?.active(),
       onProgress: ({ loaded, total }) => setProgress(`Reading source documents ${loaded}/${total}…`, total ? loaded / total * 12 : 12)
     });
@@ -283,11 +288,13 @@ async function deepScanAllNamingEntries(buttonElement = null, options = {}) {
     const chapterScanTexts = sourceIndex.chapterTexts;
     const draftScanTexts = sourceIndex.draftTexts;
     const checkedAt = new Date().toISOString();
-    const documents = namingDocumentRegistry(checkedAt).map(item => ({ ...item,
+    const documents = namingDocumentRegistry(checkedAt).filter(item=>item.documentType==='draft'?scanPlan.draftIndices.includes(item.index):scanPlan.chapterIndices.includes(item.index)).map(item => ({ ...item,
       text: item.documentType === 'draft' ? draftScanTexts[item.index] : chapterScanTexts[item.index]
     }));
     let updatedCount = 0;
-    const entries = namingData && Array.isArray(namingData.entries) ? namingData.entries : [];
+    const allEntries = namingData && Array.isArray(namingData.entries) ? namingData.entries : [];
+    const entries = scanPlan.names==='orphan' ? allEntries.filter(entry=>namingEntryUsesOrphanStyle(entry)) : allEntries;
+    if(scanPlan.names==='orphan')scanPlan.entryIds=entries.map(entry=>entry.id);
 
     for (let entryIndex = 0; entryIndex < entries.length; entryIndex++) {
       const entry = entries[entryIndex];
@@ -298,7 +305,9 @@ async function deepScanAllNamingEntries(buttonElement = null, options = {}) {
       }
       const previousSource = JSON.stringify(entry.source);
       const matcher = createDeepScanSavedNameMatcher(namingEntrySearchNames(entry));
-      refreshNamingEntrySource(entry, documents, checkedAt, matcher);
+      if((!scanPlan.limited||scanPlan.names==='orphan')&&!skippedSourceCount&&['full','source'].includes(scanPlan.operation)){
+        refreshNamingEntrySource(entry, documents, checkedAt, matcher);
+      }
       if (JSON.stringify(entry.source) !== previousSource) updatedCount++;
     }
 
@@ -316,7 +325,8 @@ async function deepScanAllNamingEntries(buttonElement = null, options = {}) {
         });
       }
       await window.LmInitialRendering?.rebuildAllNamingDocumentStates?.({
-        scope: options.snapshotScope || { mode: 'all' },
+        scanPlan,
+        scope: options.snapshotScope || window.LmRenderingSnapshotTools?.storedScope?.() || { mode: 'all' },
         sourceIndex,
         onProgress: ({ written, total }) => setProgress(`Writing snapshots ${written}/${total}…`, 80 + (total ? written / total * 18 : 18))
       });
@@ -338,7 +348,7 @@ async function deepScanAllNamingEntries(buttonElement = null, options = {}) {
 
     if (updatedCount > 0) {
       const skippedMessage = skippedSourceCount ? ` Skipped ${skippedSourceCount} missing or unreadable source document(s).` : '';
-      const msg = `Deep scan complete: Updated ${updatedCount} name attachment(s) and cleaned duplicate description history.${skippedMessage}`;
+      const msg = `Deep scan complete: Updated ${updatedCount} name attachment(s)${scanPlan.names==='orphan'?' (orphan names only)':''} and cleaned duplicate description history.${skippedMessage}`;
       if (typeof showSmartCopyToast === 'function') {
         showSmartCopyToast(msg);
       } else {
@@ -361,6 +371,7 @@ async function deepScanAllNamingEntries(buttonElement = null, options = {}) {
       showMiniReminder(message);
       options.onComplete?.({ error: true, message });
     } finally {
+      deepScanAllNamingEntries.running=false;
       setProgress('', 100, true);
       if (btn) {
         btn.classList.remove('is-scanning');
@@ -404,7 +415,7 @@ function namingEntryItemHtml(entry, extraClass = '', activeText = null) {
         <span>${escapeHtml(displayName)}</span>
       </span>
       ${isOrphanEntry ? `
-        <span class="tag-refresh-btn" onclick="event.stopPropagation();scanStoryForNamingEntry('${escapeJsString(entry.id)}')" title="Scan story for this name" aria-label="Scan story for this name">
+        <span class="tag-refresh-btn${namingEntryScansInProgress.has(entry.id) ? ' is-processing' : ''}" data-naming-refresh-id="${escapeHtml(entry.id)}" aria-busy="${namingEntryScansInProgress.has(entry.id)}" aria-disabled="${namingEntryScansInProgress.has(entry.id)}" onclick="event.stopPropagation();scanStoryForNamingEntry('${escapeJsString(entry.id)}')" title="Scan story for this name" aria-label="Scan story for this name">
           ${refreshIconSvg()}
         </span>` : ''}
       ${isExistingEntry ? '' : `

@@ -130,10 +130,10 @@ test('a project-list failure keeps the successful workspace connection and permi
   assert.equal(s.button.hidden, true);
 });
 
-test('editor connection does not try to render the home-page library', async () => {
+test('editor workspace picker cannot replace its project or change cloud session mode', async () => {
   const s = setup({ permission: 'granted', home: false });
   await s.context.selectLocalProjectFolder();
-  assert.deepEqual(s.events.map(e => e[0]), ['picker', 'load']);
+  assert.deepEqual(s.events.map(e => e[0]), []);
 });
 
 

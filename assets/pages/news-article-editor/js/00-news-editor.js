@@ -355,7 +355,43 @@
     await writeNewsFileText(handle, JSON.stringify(serializedState(), null, 2));
     return true;
   }
+  async function syncDatabaseNews(session=newsDatabase){
+    if(!session||session.sessionLost)return;
+    if(session.syncing)return session.syncing;
+    clearTimeout(session.retryTimer);
+    session.syncing=(async()=>{
+      try{
+        await session.workspace.flush(session.projectId);
+        session.retryDelay=0;
+        if(newsDatabase===session)setSaveState('saved','Database में सेव');
+      }catch(error){
+        if(newsDatabase===session){
+          setSaveState('error','Saved on device • cloud sync pending');
+          if((!error.status||[408,423,429].includes(error.status)||error.status>=500)&&navigator.onLine!==false){
+            session.retryDelay=Math.min(60000,(session.retryDelay||1000)*2);
+            session.retryTimer=setTimeout(()=>{if(newsDatabase===session)void syncDatabaseNews(session).catch(()=>{});},session.retryDelay);
+          }
+        }
+        throw error;
+      }
+    })().finally(()=>{session.syncing=null;});
+    return session.syncing;
+  }
+  function resumeNewsSync(){
+    const session=newsDatabase;
+    if(!session||session.sessionLost||navigator.onLine===false)return;
+    if(session.connection.offline){
+      if(session.reconnecting)return;
+      session.reconnecting=(async()=>{
+        const connection=await window.LmDatabaseProfiles.resume(session.connection.profile.id);
+        if(connection&&newsDatabase===session)await openDatabaseNews(connection,session.projectId);
+      })().catch(()=>{}).finally(()=>{session.reconnecting=null;});
+    }else void syncDatabaseNews().catch(()=>{});
+  }
+  window.addEventListener('online',resumeNewsSync);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeNewsSync();});
   async function stageDatabaseNews(session) {
+    if(session.sessionLost)throw new Error('यह प्रोजेक्ट दूसरे डिवाइस पर खुला है। यहाँ editing बंद है।');
     const snapshot=structuredClone(serializedState());
     await session.workspace.putDatasets(session.projectId,window.LmFolderSync.newsDatasets(snapshot));
   }
@@ -365,7 +401,10 @@
     captureCurrentArticle();
     await stageDatabaseNews(newsDatabase);
     clearTimeout(newsDeskState.saveTimer);
+    clearTimeout(newsDatabase.retryTimer);
+    await newsDatabase.syncing?.catch(()=>{});
     newsDatabase.store.close();
+    await newsDatabase.lease.release();
     newsDatabase=null;
     const url=new URL(location.href);
     url.searchParams.delete('databaseProfile');
@@ -381,18 +420,32 @@
       writeLocalNewsState();
       await writeWorkspaceNewsState();
     }
-    const store=await window.LmWorkingStore.open();
-    const workspace=window.LmRemoteWorkspace.create({connection,store});
+    const lease=connection.offline?{release:async()=>{}}:await window.LmProjectSession.acquire(connection,projectId,{interactive:true,onLost:async()=>{
+      if(newsDatabase?.lease!==lease)return;
+      newsDatabase.sessionLost=true;databaseNewsUnavailable=true;
+      clearTimeout(newsDeskState.saveTimer);clearTimeout(newsDatabase.retryTimer);
+      document.getElementById('newsHeadline')?.setAttribute('readonly','');
+      document.getElementById('newsBodyEditor')?.setAttribute('contenteditable','false');
+      captureCurrentArticle();
+      await newsDatabase.workspace.putDatasets(projectId,window.LmFolderSync.newsDatasets(structuredClone(serializedState())));
+    }});
+    let store;
     try{
+      store=await window.LmWorkingStore.open();
+      const workspace=window.LmRemoteWorkspace.create({connection,store});
       const state=await workspace.openProject(projectId,{lazy:true,refresh:true});
       if(state.manifest.project.type!=='news')throw new Error('News Article project चुनें।');
       const data=window.LmFolderSync.newsFromRows(Object.values(state.metadataRows||{}));
       data.articles=data.articles.length?data.articles.map(normalizeArticle):[createArticle({author:state.manifest.project.metadata?.author||'New Reporter'})];
       clearTimeout(newsDeskState.saveTimer);
+      clearTimeout(previous?.retryTimer);
+      await previous?.syncing?.catch(()=>{});
       previous?.store.close();
+      await previous?.lease.release();
       setActiveProjectFolder(null);
       projectManifest=state.manifest.project;
-      newsDatabase={connection,projectId,store,workspace};
+      newsDatabase={lease,connection,projectId,store,workspace};
+      window.rememberAccountRecentProject?.(connection,{id:projectId,cloudId:projectId,source:'cloud',title:projectManifest.title,type:'news'});
       databaseNewsUnavailable=false;
       const url=new URL(window.location.href);
       url.searchParams.set('databaseProfile',connection.profile.id);
@@ -400,8 +453,8 @@
       if(['http:','https:'].includes(url.protocol))history.replaceState({},'',url);
       applyNewsDeskState(normalizeState(data));
       renderAll();
-      void workspace.flush(projectId).catch(()=>{});
-    }catch(error){store.close();throw error;}
+      void syncDatabaseNews().catch(()=>{});
+    }catch(error){await lease.release();store?.close();throw error;}
   }
   async function restoreDatabaseNews() {
     const query=new URLSearchParams(location.search),projectId=query.get('databaseProject');
@@ -409,10 +462,12 @@
     const profile=window.LmDatabaseProfiles.list().find(item=>item.id===query.get('databaseProfile'));
     if(!profile)throw new Error('Database profile नहीं मिला।');
     const offline=async()=>{const error=new Error('Server sync के लिए Database connection खोलें।');error.status=0;throw error;};
-    const connection=(await window.LmDatabaseProfiles.resume(profile.id).catch(()=>null))||{
-      profile,scopeId:JSON.stringify([profile.instanceId,profile.userId,profile.id]),adapter:{manifest:offline,apply:offline}
-    };
-    await openDatabaseNews(connection,projectId);
+    const connection=await window.LmDatabaseProfiles.resume(profile.id).catch(()=>null);
+    if(connection)try{await openDatabaseNews(connection,projectId);return true;}
+    catch(error){if(error.status!==0)throw error;}
+    await openDatabaseNews({
+      profile,offline:true,scopeId:JSON.stringify([profile.instanceId,profile.userId,profile.id]),adapter:{manifest:offline,apply:offline}
+    },projectId);
     return true;
   }
   function applyNewsDeskState(state) {
@@ -437,10 +492,12 @@
   }
   async function loadNewsProjectHandle(handle, options = {}) {
     if (!handle) return false;
-    const manifest = await readNewsProjectManifestFromHandle(handle);
+    let manifest = await readNewsProjectManifestFromHandle(handle);
     if (!isNewsProjectManifest(manifest)) return false;
     await leaveDatabaseNews();
-    await window.LmFolderSync?.holdLocalEditor();
+    await window.LmLinkedReview?.beforeOpen(handle,{localOnly:options.localOnly});
+    manifest=await readNewsProjectManifestFromHandle(handle);
+    await window.LmFolderSync?.holdLocalEditor(handle);
     setActiveProjectFolder(handle);
     projectManifest = manifest;
     if (typeof setActiveProjectTypeFolderName === 'function') {
@@ -1077,17 +1134,20 @@
     if (newsDeskState.isSaving) { newsSaveAgain=true; return; }
     newsDeskState.isSaving = true;
     captureCurrentArticle();
+    let savedOnDevice=false;
     try {
       if(newsDatabase){
         const session=newsDatabase;
         await stageDatabaseNews(session);
+        savedOnDevice=true;
         setSaveState('saved','इस डिवाइस पर सुरक्षित');
-        await session.workspace.flush(session.projectId);
+        await syncDatabaseNews(session);
         setSaveState('saved','Database में सेव');
         if(showToast)showNewsToast('Saved to Database');
         return;
       }
       writeLocalNewsState();
+      savedOnDevice=true;
       const didSync = await writeWorkspaceNewsState();
       setSaveState('saved', newsSaveTargetLabel(didSync));
       renderArticleList();
@@ -1096,7 +1156,7 @@
       if (showToast) showNewsToast(didSync ? 'Saved to local project files' : 'Saved in browser memory');
     } catch (error) {
       console.warn('NewsDesk save failed:', error);
-      setSaveState('error', 'Save failed');
+      setSaveState('error', savedOnDevice?'Saved on device • cloud sync pending':'Save failed');
       if (showToast) showNewsToast(savedOnDevice?'Server save बाकी है। इस डिवाइस पर कॉपी सुरक्षित है।':'Save विफल। Editor में बदलाव अभी खुले हैं।');
     } finally {
       newsDeskState.isSaving = false;
@@ -1165,6 +1225,7 @@
         ) {
           workspaceDirectoryHandle = workspaceHandle;
           localStorage.setItem(WORKSPACE_FOLDER_KEY, workspaceHandle.name || '');
+          if(typeof warmLocalExternalLibrary==='function')warmLocalExternalLibrary();
         }
       }
       if (typeof readProjectHandle === 'function') {
@@ -1465,7 +1526,7 @@
     newsDeskState.currentArticleId = stored.currentArticleId;
     newsDeskState.wordTarget = stored.wordTarget;
     renderAll();
-    try{if(!await restoreDatabaseNews())await restoreNewsWorkspace();}
+    try{if(!await window.LmDatabasePanel?.restoreSelectedLocalProject?.()&&!await restoreDatabaseNews())await restoreNewsWorkspace();}
     catch(error){
       databaseNewsUnavailable=true;
       applyNewsDeskState(normalizeState({articles:[createArticle()]}));
@@ -1491,10 +1552,11 @@
   }
   window.saveNewsArticle = saveNewsArticle;
   window.LmNewsDatabaseEditor=Object.freeze({
-    open:openDatabaseNews,leave:leaveDatabaseNews,
-    current:()=>newsDatabase?{profileId:newsDatabase.connection.profile.id,projectId:newsDatabase.projectId}:null
+    open:openDatabaseNews,leave:leaveDatabaseNews,active:()=>Boolean(newsDatabase),sync:syncDatabaseNews,
+    current:()=>newsDatabase?{profileId:newsDatabase.connection.profile.id,projectId:newsDatabase.projectId,sessionLost:!!newsDatabase.sessionLost}:null
   });
   window.restoreNewsWorkspace = restoreNewsWorkspace;
+  window.loadNewsProjectHandle = loadNewsProjectHandle;
   window.toggleNewsdeskSidebarMenu = toggleNewsdeskSidebarMenu;
   window.closeNewsdeskSidebarMenu = closeNewsdeskSidebarMenu;
   window.selectNewsWorkspaceFolder = selectNewsWorkspaceFolder;

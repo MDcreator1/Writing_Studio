@@ -1,28 +1,58 @@
 'use strict';
 
 (function initializeFolderSync(root) {
+  const localFolderAdapter=root.LmLocalFolderAdapter;
   const journalPath = '.lekhak-sync/folder-link.json';
   const manifestPath = 'Chapters_info.json';
   const draftsPath = 'Story_Drafts.json';
-  const supported = kind => kind === 'chapter' || kind === 'draft';
+  const supported = kind => ['chapter','draft','trash','recovery'].includes(kind);
   const id = () => root.LmParagraphModel.newId();
-  let releaseEditorLock, editorLockReady;
-
-  function holdLocalEditor() {
-    if (!root.navigator?.locks || !root.document?.querySelector('#editor,#newsBodyEditor')) return;
-    if (!editorLockReady) {
-      editorLockReady = new Promise((resolve, reject) => {
-        root.navigator.locks.request('lekhak-folder-sync', { mode: 'shared' }, () =>
-          new Promise(release => { releaseEditorLock = release; resolve(); })).catch(reject);
+  const comparable=settings=>{
+    const {documentOrder,folderMetadata,...rest}=settings||{};
+    if(rest.documentSettings)rest.documentSettings=comparable(rest.documentSettings);
+    return rest;
+  };
+  function stable(value){return Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,stable(value[key])])):value;}
+  const documentHash=(kind,title,text,settings)=>digest(stable([kind,title,text,comparable(settings)]));
+  const lockKeys=new WeakMap();
+  async function lockKey(handle) {
+    if(lockKeys.has(handle))return lockKeys.get(handle);
+    let key;
+    if(typeof handle.getUniqueId==='function')key=await handle.getUniqueId();
+    else {
+      const folder=localFolderAdapter.create(handle);
+      key=await root.navigator.locks.request('lekhak-folder-lock-identity',{},async()=>{
+        const path='.lekhak-sync/folder-lock.json';
+        let record=await optionalJson(folder,path,null);
+        if(!record){
+          record={version:1,id:id()};
+          await folder.writeJson(path,record);
+        }
+        if(record.version!==1||typeof record.id!=='string'||!record.id)throw new Error('Invalid folder lock identity.');
+        return record.id;
       });
     }
-    return editorLockReady;
+    const value='lekhak-folder-sync:'+key;
+    lockKeys.set(handle,value);
+    return value;
   }
-
+  let editorLock;
+  async function holdLocalEditor(handle) {
+    if (!root.navigator?.locks || !root.document?.querySelector('#editor,#newsBodyEditor')) return;
+    const key=await lockKey(handle);
+    if(editorLock?.key===key)return editorLock.ready;
+    releaseLocalEditor();
+    let release;
+    const held=new Promise(resolve=>{release=resolve;});
+    const acquired=new Promise((resolve,reject)=>{
+      root.navigator.locks.request(key,{mode:'shared'},()=>{resolve();return held;}).catch(reject);
+    });
+    editorLock={key,release,ready:acquired};
+    return acquired;
+  }
   function releaseLocalEditor() {
-    releaseEditorLock?.();
-    releaseEditorLock = null;
-    editorLockReady = null;
+    editorLock?.release();
+    editorLock=null;
   }
 
   async function optionalJson(folder, path, fallback) {
@@ -35,22 +65,26 @@
     return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
   }
 
-  async function inventory(folder, { preview = false, onProgress = () => {} } = {}) {
+  async function inventory(folder, { preview = false, textCache, onProgress = () => {} } = {}) {
     const manifest = await folder.readJson(manifestPath);
     if (manifest.type === 'news') return { manifest, documents: [] };
     if (!['novel', 'story'].includes(manifest.type || 'novel')) throw new Error('Story या Novel का project folder चुनें।');
     const drafts = await optionalJson(folder, draftsPath, { drafts: [] });
+    const trash=await optionalJson(folder,'Trash/Trash_Drafts.json',{drafts:[]});
+    const recoveries=await optionalJson(folder,'Temp_Chapter_Draft.json',{drafts:[]});
     const groups = [
       ...(manifest.parts || []).map((part, index) => ({ kind: 'chapter', rows: part.chapters || [], file: manifestPath, part: index })),
       { kind: 'chapter', rows: manifest.chapters || [], file: manifestPath, part: null },
-      { kind: 'draft', rows: Array.isArray(drafts) ? drafts : drafts.drafts || [], file: draftsPath, part: null }
+      { kind: 'draft', rows: Array.isArray(drafts) ? drafts : drafts.drafts || [], file: draftsPath, part: null },
+      { kind: 'trash', rows: Array.isArray(trash)?trash:trash.drafts||[], file:'Trash/Trash_Drafts.json',part:null },
+      { kind: 'recovery', rows:Array.isArray(recoveries)?recoveries:Object.values(recoveries.drafts||recoveries).filter(row=>row&&typeof row==='object'),file:'Temp_Chapter_Draft.json',part:null }
     ];
     const documents = [];
     const paths = new Set();
     const total = groups.reduce((count, group) => count + group.rows.length, 0);
     for (const group of groups) {
       for (const [index, row] of group.rows.entries()) {
-        const fallback = group.kind === 'draft' ? draftFilePath(index) : chapterFilePath(documents.length);
+        const fallback = group.kind==='draft'?draftFilePath(index):group.kind==='trash'?trashDraftFilePath(index):group.kind==='recovery'?chapterEditDraftFilePath(index):chapterFilePath(documents.length);
         const path = root.LmLocalFolderAdapter.pathParts(row.contentPath || row.content_path || fallback).join('/');
         const pathKey = path.toLowerCase();
         if (!/\.txt$/i.test(path) || path.startsWith('.lekhak-sync/') || paths.has(pathKey)) throw new Error('अमान्य या दोहराया गया TXT path: ' + path);
@@ -58,16 +92,37 @@
         const title = String(row.title || (group.kind === 'draft' ? 'Draft ' : 'Chapter ') + (index + 1)).trim();
         if (!title || title.length > 300) throw new Error('Document title 1–300 characters होना चाहिए: ' + path);
         const document = { kind: group.kind, path, title, legacyId: row.id == null ? null : String(row.id),
-          file: group.file, part: group.part, index };
+          file: group.file, part: group.part, index, original:row };
         if (!preview) {
           onProgress('फ़ाइल पढ़ रहे हैं ' + (documents.length + 1) + '/' + total + ' · ' + path);
-          try { document.text = await folder.readText(path); }
-          catch (error) { throw new Error('फ़ाइल नहीं पढ़ी जा सकी (' + path + '): ' + error.message, { cause: error }); }
-          document.hash = await digest([group.kind, title, document.text]);
+          try {
+            if(textCache && folder.getFileHandle){
+              const file=await (await folder.getFileHandle(path)).getFile();
+              const cached=textCache.get(path);
+              document.text=cached && cached.size===file.size && cached.modified===file.lastModified
+                ? cached.text : await file.text();
+              if(!cached||cached.size!==file.size||cached.modified!==file.lastModified)
+                textCache.set(path,{size:file.size,modified:file.lastModified,text:document.text});
+            }else document.text=await folder.readText(path);
+          }
+          catch (error) {
+            const failure=new Error('फ़ाइल नहीं पढ़ी जा सकी (' + path + '): ' + error.message, { cause: error });
+            if(error.name==='NotFoundError')failure.missingPath=path;
+            throw failure;
+          }
+          const {richContentHTML,contentHTML,content,lastAutosavedHTML,lastAutosavedText,...folderMetadata}=row;
+          document.settings={...root.LmProjectData.documentSettings(row),folderMetadata};
+          if(group.kind==='trash')document.settings.deletedAt=row.deletedAt;
+          const cached=textCache?.get(path);
+          const metadataKey=JSON.stringify(stable([group.kind,title,comparable(document.settings)]));
+          document.hash=cached?.hash && cached.metadataKey===metadataKey ? cached.hash :
+            await documentHash(group.kind,title,document.text,document.settings);
+          if(cached){cached.hash=document.hash;cached.metadataKey=metadataKey;}
         }
         documents.push(document);
       }
     }
+    if(textCache)for(const key of textCache.keys())if(!paths.has(key.toLowerCase()))textCache.delete(key);
     return { manifest, documents };
   }
 
@@ -116,6 +171,19 @@
     const { adapter, profile } = connection;
     const account = [profile.instanceId, profile.userId];
     const legacyServer=connection.capabilities?.schemaVersion<3;
+    let editorLease;
+    async function ensureLease(projectId){
+      if(editorLease)return;
+      editorLease=await root.LmProjectSession.acquire(connection,projectId,{interactive:false,onLost:async()=>{
+        editorLease=null;
+        if(typeof projectDirectoryHandle!=='undefined'&&projectDirectoryHandle===handle){
+          document.body.dataset.projectSessionLost='true';
+          const editor=document.getElementById('editor');if(editor)editor.contentEditable='false';
+          root.showMiniReminder?.('यह linked project दूसरे डिवाइस पर खुला है। यहाँ editing बंद है; local files सुरक्षित हैं।');
+          await root.saveCurrentProject?.();
+        }
+      }});
+    }
 
     async function readLink() {
       const link = await optionalJson(folder, journalPath, null);
@@ -140,7 +208,7 @@
       operations.push({
         type: 'document.patch', id: documentId, baseRevision: body?.revision ?? 0,
         title: local.title, kind: local.kind, upserts, deletedIds: previous.filter(item => !active.has(item.id)).map(item => item.id),
-        ...(remote ? {} : { settings: { documentOrder: order } })
+        settings:{...local.settings,...(order?{documentOrder:order}:{})}
       });
       return operations;
     }
@@ -216,8 +284,8 @@
       if (local.kind !== remote.kind) throw new Error('Draft/Chapter प्रकार दोनों जगह अलग हैं।');
       const payload = await folder.readJson(local.file);
       const rows = local.part !== null ? payload.parts?.[local.part]?.chapters :
-        local.file === draftsPath ? (Array.isArray(payload) ? payload : payload.drafts) : payload.chapters;
-      const row = rows?.[local.index];
+        local.kind==='chapter'?payload.chapters:(Array.isArray(payload)?payload:payload.drafts);
+      const row = rows?.find(item=>root.LmLocalFolderAdapter.pathParts(item.contentPath||item.content_path||'').join('/')===local.path);
       const rowPath = row && (row.contentPath || row.content_path || local.path);
       if (!rowPath || root.LmLocalFolderAdapter.pathParts(rowPath).join('/') !== local.path ||
           (row.title && String(row.title).trim() !== local.title) || await folder.readText(local.path) !== local.text) {
@@ -229,17 +297,29 @@
         if (await folder.readText(local.path) !== local.text) throw new Error('Folder file backup के दौरान बदली।');
         await folder.writeText(local.path, text, { verify: true });
       }
-      if (local.title !== remote.title) {
+      if (local.title !== remote.title || JSON.stringify(local.settings)!==JSON.stringify(remote.settings)) {
         const latest = await folder.readJson(local.file);
         if (JSON.stringify(latest) !== JSON.stringify(payload)) throw new Error('Document सूची sync के दौरान बदली।');
         row.title = remote.title;
+        const settings=remote.settings?.documentSettings||remote.settings;
+        Object.assign(row,settings?.formatting||{}, {editorSettings:settings?.editorSettings,notes:settings?.notes||[],deletedAt:remote.settings?.deletedAt});
         await folder.writeJson(local.file, payload);
       }
     }
 
+    async function removeLocal(local) {
+      const payload=await folder.readJson(local.file);
+      const rows=local.part!==null?payload.parts?.[local.part]?.chapters:
+        local.kind==='chapter'?payload.chapters:(Array.isArray(payload)?payload:payload.drafts);
+      const index=rows?.findIndex(row=>root.LmLocalFolderAdapter.pathParts(row.contentPath||row.content_path||'').join('/')===local.path);
+      if(index===undefined||index<0||await folder.readText(local.path)!==local.text)throw new Error('Document changed while removing its old folder entry. Retry sync.');
+      // Keep the old TXT as a recovery copy; only remove its active index entry.
+      rows.splice(index,1);await folder.writeJson(local.file,payload);
+    }
+
     async function addLocal(remote, body, link) {
-      const file = remote.kind === 'chapter' ? manifestPath : draftsPath;
-      const path = (remote.kind === 'chapter' ? 'Chapters/' : 'Drafts/') + 'Sync-' + remote.id + '.txt';
+      const file = remote.kind==='chapter'?manifestPath:remote.kind==='trash'?'Trash/Trash_Drafts.json':remote.kind==='recovery'?'Temp_Chapter_Draft.json':draftsPath;
+      const path = (remote.kind==='chapter'?'Main Story/':remote.kind==='trash'?'Trash/':remote.kind==='recovery'?'Edited_Chapter/':'Drafts/')+'Sync-'+remote.id+'.txt';
       const payload = await optionalJson(folder, file, { drafts: [] });
       const linkedPart = remote.part_id && link.parts?.find(part => part.id === remote.part_id);
       const part = linkedPart && payload.parts?.find(item => item.title === linkedPart.title);
@@ -261,19 +341,29 @@
       }
       if (remote.kind === 'draft' && !Array.isArray(latest) && !latest.drafts) latest.drafts = [];
       if (JSON.stringify(latest) !== JSON.stringify(expected)) throw new Error('नई copy जोड़ते समय document सूची बदली।');
-      rows.push({ id: remote.id, title: remote.title, contentPath: path });
+      const sourceId=remote.settings?.sourceDocumentId;
+      const sourceEntry=sourceId&&link.documents[sourceId];
+      const chapterRows=remote.kind==='recovery'?(await inventory(folder,{preview:true})).documents.filter(item=>item.kind==='chapter'):[];
+      const sourceIndex=chapterRows.findIndex(item=>item.path===sourceEntry?.path);
+      if(remote.kind==='recovery'&&sourceIndex<0)throw new Error('Recovery source chapter is missing.');
+      const settings=remote.settings?.documentSettings||remote.settings;
+      rows.push({ ...remote.settings?.folderMetadata,id: remote.id, title: remote.title, contentPath: path,
+        ...(remote.kind==='recovery'?{chapterIndex:sourceIndex,chapterKey:sourceEntry?.path||'Main Story/Sync-'+sourceId+'.txt'}:{}),
+        ...settings?.formatting,editorSettings:settings?.editorSettings,notes:settings?.notes||[],deletedAt:remote.settings?.deletedAt,
+        });
       await folder.writeJson(file, payload);
       return path;
     }
 
     function databaseSource(entry, link) {
       if (!entry.source) return entry;
-      const found = Object.entries(link.documents).filter(([, row]) =>
+      let found = Object.entries(link.documents).filter(([, row]) =>
         row.kind === entry.source.documentType &&
         (row.path === entry.source.documentKey || (row.legacyId && row.legacyId === String(entry.source.documentId))));
+      if(!found.length)found=Object.entries(link.documents).filter(([,row])=>row.path===entry.source.documentKey||row.legacyId&&row.legacyId===String(entry.source.documentId));
       if (found.length !== 1) return entry;
-      const [documentId] = found[0];
-      return { ...entry, source: { ...entry.source, documentId, documentKey: 'database/' + documentId } };
+      const [documentId,document] = found[0];
+      return { ...entry, source: { ...entry.source, documentId, documentType:document.kind,documentKey: 'database/' + documentId } };
     }
 
     function folderSource(entry, link) {
@@ -288,12 +378,13 @@
 
     function metadataGroup(key, value, link) {
       const setting = (kind, payload) => ({ kind, payload });
+      if(key==='editor')return [setting('project-settings',{id:'editor-advanced',...value})];
       if (key === 'news') return newsDatasets(value).flatMap(dataset=>dataset.entries.map(payload=>setting(dataset.kind,payload)));
       if (key === 'naming') {
         const { entries, categories, ...rest } = normalizeNamingData(value);
         return [...categories.map(item => setting('naming-category', item)),
           ...entries.map(item => setting('naming-entry', databaseSource(item, link))),
-          setting('project-settings', { ...rest, id: 'naming-state' })];
+          setting('project-settings', { ...rest, id: 'naming-state',categoryIds:categories.map(item=>item.id),entryIds:entries.map(item=>item.id) })];
       }
       if (key === 'facts') {
         const facts = Array.isArray(value) ? value : value.facts || [];
@@ -309,12 +400,16 @@
     }
 
     function folderMetadata(key, rows, link) {
+      if(key==='editor'){const value=rows.find(row=>row.payload.id==='editor-advanced')?.payload||{};const {id,...rest}=value;return rest;}
       if (key === 'news') return newsFromRows(rows);
       const values = kind => rows.filter(row => row.kind === kind).map(row => row.payload);
       if (key === 'facts') return { facts: values('fact') };
       const { id: ignored, ruleIds = [], ...settings } = values('project-settings')[0] || {};
-      if (key === 'naming') return { ...settings, schemaVersion: settings.schemaVersion || 2,
-        categories: values('naming-category'), entries: values('naming-entry').map(entry => folderSource(entry, link)) };
+      if (key === 'naming') {
+        const ordered=(items,ids=[])=>{const indexes=new Map(ids.map((id,index)=>[String(id),index]));return items.sort((a,b)=>(indexes.get(String(a.id))??ids.length)-(indexes.get(String(b.id))??ids.length));};
+        return { ...settings, schemaVersion: settings.schemaVersion || 2,
+          categories: ordered(values('naming-category'),settings.categoryIds),entries:ordered(values('naming-entry'),settings.entryIds).map(entry=>folderSource(entry,link)) };
+      }
       const rules = values('dictionary-rule');
       const ids = new Map(rules.map(rule => [rule.id, rule]));
       return { ...settings, version: settings.version || 1, rules: [
@@ -337,7 +432,8 @@
       ] : [
         { key: 'naming', file: 'Story_Naming.json', fallback: snapshot.manifest.namingData || {}, kinds: ['naming-category','naming-entry'], settings: 'naming-state' },
         { key: 'facts', file: 'Story_Facts.json', fallback: { facts: snapshot.manifest.facts || snapshot.manifest.storyFacts || [] }, kinds: ['fact'] },
-        { key: 'dictionary', file: 'Story_Word_Editing.json', fallback: { version: 1, rules: [] }, kinds: ['dictionary-rule'], settings: 'dictionary-state' }
+        { key: 'dictionary', file: 'Story_Word_Editing.json', fallback: { version: 1, rules: [] }, kinds: ['dictionary-rule'], settings: 'dictionary-state' },
+        {key:'editor',file:'Project_Editor_Settings.json',fallback:{globalTextFormatting:snapshot.manifest.globalTextFormatting||{},autoScroll:snapshot.manifest.autoScroll||{},smartPaste:snapshot.manifest.smartPaste||{}},kinds:[],settings:'editor-advanced'}
       ];
       link.metadata ||= {};
       let deferred = 0;
@@ -434,7 +530,10 @@
     }
 
     async function sync({ linkNew = false, resolutions = {}, onProgress = () => {} } = {}) {
+      if(!linkNew&&root.LmLinkedReview)return root.LmLinkedReview.synchronize(reviewContext,{interactive:false,onProgress});
       const run = async (pushOnly) => {
+        const existingLink=await readLink();
+        if(existingLink&&!linkNew)await root.LmDatabasePanel?.assertProjectFolderLinked?.(connection,existingLink.projectId);
         const snapshot = await inventory(folder, { onProgress });
         if(legacyServer&&snapshot.manifest.type==='news')throw new Error('News sync के लिए Database schema upgrade चाहिए।');
         onProgress('Database से प्रोजैक्ट की स्थिति देख रहे हैं…');
@@ -444,7 +543,7 @@
           if (!linkNew) throw new Error('पहले इस folder को Database से जोड़ें।');
           const title = String(snapshot.manifest.title || handle.name || 'Untitled').trim();
           if (!title || title.length > 300) throw new Error('Project title 1–300 characters होना चाहिए।');
-          link = { version: 1, account, projectId: id(), initializing: true, documents: {} };
+          link = { version: 1, account, projectId: id(), linkedAt: new Date().toISOString(), initializing: true, documents: {} };
           await folder.writeJson(journalPath, link);
         }
         let remoteManifest;
@@ -457,6 +556,7 @@
           remoteManifest = await adapter.manifest(link.projectId);
         }
         const remoteById = new Map(remoteManifest.documents.map(item => [item.id, item]));
+        await ensureLease(link.projectId);
         const conflicts = [];
         const used = new Set();
         let pushed = 0, pulled = 0, deferred = 0;
@@ -474,7 +574,7 @@
             protocolVersion: 1, operationId: id(), operations: additions.flatMap(item => item.operations)
           });
           for (const { local, documentId } of additions) {
-            Object.assign(link.documents[documentId], { baseline: local.hash, remoteRevision: receipt.revision });
+            Object.assign(link.documents[documentId], { baseline: local.hash, remoteBaseline:local.hash, settingsVersion:1,remoteRevision: receipt.revision });
           }
           pushed += additions.length;
           await persist();
@@ -491,8 +591,8 @@
         for (const [index, local] of snapshot.documents.entries()) {
           onProgress('Database sync ' + (index + 1) + '/' + snapshot.documents.length + ' · ' + local.title);
           const candidates = Object.entries(link.documents).filter(([, entry]) => entry.path === local.path ||
-            (local.legacyId && entry.legacyId === local.legacyId && entry.kind === local.kind &&
-              snapshot.documents.filter(item => item.legacyId === local.legacyId && item.kind === local.kind).length === 1));
+            (local.legacyId && entry.legacyId === local.legacyId &&
+              snapshot.documents.filter(item => item.legacyId === local.legacyId).length === 1));
           if (candidates.length > 1 || candidates.some(([key]) => used.has(key))) throw new Error('Folder में document identity दोहराई गई है: ' + local.path);
           const imported = remoteById.get(local.legacyId);
           const importedPath = (local.kind === 'chapter' ? 'Chapters/' : 'Drafts/') + 'Sync-' + local.legacyId + '.txt';
@@ -503,7 +603,23 @@
             entry = link.documents[documentId] = { path: local.path, legacyId: local.legacyId, kind: local.kind, baseline: null };
           }
           const remote = remoteById.get(documentId);
+          if(local.kind==='recovery'){
+            const chapters=snapshot.documents.filter(item=>item.kind==='chapter');
+            const source=chapters[Number(local.original.chapterIndex)];
+            const sourceId=source&&Object.entries(link.documents).find(([,entry])=>entry.path===source.path)?.[0];
+            if(!sourceId)throw new Error('Recovery source chapter not found: '+local.title);
+            const sourceText=source.text;
+            const documentSettings=local.settings;
+            const signature=new TextEncoder().encode(JSON.stringify([source.title,sourceText]));
+            const sourceBaseHash=Array.from(new Uint8Array(await root.crypto.subtle.digest('SHA-256',signature)),byte=>byte.toString(16).padStart(2,'0')).join('');
+            local.settings={sourceDocumentId:sourceId,sourceBaseHash,documentSettings,folderMetadata:local.settings.folderMetadata};
+            local.hash=await documentHash(local.kind,local.title,local.text,local.settings);
+          }
           if (remote?.deleted || (!remote && entry.baseline)) {
+            if(remote?.deleted&&entry.baseline===local.hash){
+              if(pushOnly){deferred++;continue;}
+              await removeLocal(local);delete link.documents[documentId];await persist();pulled++;continue;
+            }
             conflicts.push({ id: documentId, title: local.title, reason: 'Server से document हट गया। Folder copy सुरक्षित है।' });
             continue;
           }
@@ -512,6 +628,7 @@
             continue;
           }
           if (!remote) {
+            if(local.kind==='chapter')entry.chapterIndex=snapshot.documents.filter(item=>item.kind==='chapter').indexOf(local);
             const linkedPart = local.part === null ? null : link.parts?.[local.part];
             const partId = linkedPart?.title === snapshot.manifest.parts?.[local.part]?.title ? linkedPart?.id : undefined;
             const operations = uploadOperations(documentId, local, null, null, (index + 1) * 1024, partId);
@@ -524,35 +641,43 @@
           if (remote && entry.remoteRevision === remote.revision && entry.baseline === local.hash &&
               entry.path === local.path && entry.legacyId === local.legacyId) continue;
           const body = remote ? await adapter.readDocument(documentId, { revision: remote.revision }) : null;
-          const remoteHash = body ? await digest([remote.kind, remote.title, root.LmParagraphModel.toText(body.paragraphs)]) : null;
+          const remoteHash = body ? await documentHash(remote.kind,remote.title,root.LmParagraphModel.toText(body.paragraphs),remote.settings) : null;
+          if(body&&entry.settingsVersion!==1&&entry.baseline===await digest([remote.kind,remote.title,root.LmParagraphModel.toText(body.paragraphs)]))entry.remoteBaseline=remoteHash;
           let baseline = local.hash;
           let remoteRevision = remote?.revision;
+          let remoteBaseline=remoteHash;
           if (remoteHash !== local.hash) {
             const choice = resolutions[documentId];
             const reviewed = choice?.localHash === local.hash && choice?.remoteHash === remoteHash ? choice.side : null;
-            if (reviewed === 'folder' || (entry.baseline && remoteHash === entry.baseline)) {
+            if (reviewed === 'folder' || (entry.baseline && remoteHash === (entry.remoteBaseline||entry.baseline))) {
               if (await folder.readText(local.path) !== local.text) throw new Error('Upload से पहले local file बदली: ' + local.path);
               if (reviewed === 'folder' && body) await folder.writeText('.lekhak-sync/backups/' + remoteHash + '.txt', root.LmParagraphModel.toText(body.paragraphs), { verify: true });
               const receipt = await adapter.apply(link.projectId, {
                 protocolVersion: 1, operationId: id(),
                 operations: uploadOperations(documentId, local, remote, body)
               });
-              remoteRevision = receipt.revision;
+              remoteRevision = receipt.revision;remoteBaseline=local.hash;
               pushed++;
-            } else if (local.kind === remote.kind && (reviewed === 'server' || (entry.baseline && local.hash === entry.baseline))) {
+            } else if (reviewed === 'server' || (entry.baseline && local.hash === entry.baseline)) {
               if (pushOnly && reviewed === 'server') throw new Error('Database copy लगाने के लिए local editor बंद करें।');
               if (pushOnly) { deferred++; continue; }
-              await download(local, remote, body);
-              baseline = remoteHash;
+              if(local.kind===remote.kind)await download(local, remote, body);
+              else {
+                const path=await addLocal(remote,body,link);await removeLocal(local);
+                local.path=path;local.kind=remote.kind;local.legacyId=remote.id;
+              }
+              const updated=await inventory(folder);
+              baseline=updated.documents.find(item=>item.path===local.path)?.hash||remoteHash;
               pulled++;
             } else {
               conflicts.push({ id: documentId, title: local.title, reason: 'Folder और Database में अलग बदलाव हैं।',
                 localHash: local.hash, remoteHash, localText: local.text, remoteText: root.LmParagraphModel.toText(body.paragraphs),
-                canChoose: local.kind === remote.kind });
+                canChoose: true });
               continue;
             }
           }
-          link.documents[documentId] = { path: local.path, legacyId: local.legacyId, kind: local.kind, baseline, remoteRevision };
+          link.documents[documentId] = { path: local.path, legacyId: local.legacyId, kind: local.kind, baseline, remoteBaseline,remoteRevision,settingsVersion:1,
+            ...(local.kind==='chapter'?{chapterIndex:snapshot.documents.filter(item=>item.kind==='chapter').indexOf(local)}:{}) };
           await persist();
         }
         await uploadAdditions();
@@ -560,6 +685,10 @@
           if (used.has(remote.id) || remote.deleted || !supported(remote.kind)) continue;
           const previous = link.documents[remote.id];
           if (previous?.baseline) {
+            if(['trash','recovery'].includes(previous.kind)&&remote.kind===previous.kind&&remote.revision===previous.remoteRevision){
+              await adapter.updateDocument(link.projectId,remote.id,remote.revision,{deleted:true});
+              delete link.documents[remote.id];await persist();pushed++;continue;
+            }
             conflicts.push({ id: remote.id, title: remote.title, reason: 'Folder की सूची से document हट गया। Database copy सुरक्षित है।' });
             continue;
           }
@@ -567,7 +696,7 @@
           const body = await adapter.readDocument(remote.id, { revision: remote.revision });
           const path = await addLocal(remote, body, link);
           link.documents[remote.id] = { path, legacyId: remote.id, kind: remote.kind, remoteRevision: remote.revision,
-            baseline: await digest([remote.kind, remote.title, root.LmParagraphModel.toText(body.paragraphs)]) };
+            baseline:(await inventory(folder)).documents.find(item=>item.path===path)?.hash,remoteBaseline:await documentHash(remote.kind,remote.title,root.LmParagraphModel.toText(body.paragraphs),remote.settings),settingsVersion:1 };
           await persist();
           pulled++;
         }
@@ -584,16 +713,25 @@
         return { projectId: link.projectId, pushed, pulled, deferred, conflicts };
       };
       if (!root.navigator?.locks) throw new Error('Folder sync के लिए Web Locks वाला browser चाहिए।');
-      return root.navigator.locks.request('lekhak-folder-sync-worker', { ifAvailable: true }, worker => {
+      const key=await lockKey(handle);
+      const result=await root.navigator.locks.request(key+':worker', { ifAvailable: true }, worker => {
         if (!worker) throw new Error('दूसरे tab में sync चल रहा है।');
-        return root.navigator.locks.request('lekhak-folder-sync', { ifAvailable: true }, editorGuard => run(!editorGuard));
+        return root.navigator.locks.request(key, { ifAvailable: true }, async editorGuard => {
+          try{return await run(!editorGuard);}finally{
+            const active=typeof projectDirectoryHandle!=='undefined'&&projectDirectoryHandle===handle;
+            if(!active){await editorLease?.release();editorLease=null;}
+          }
+        });
       });
+      if(linkNew&&!result.conflicts.length&&root.LmLinkedReview)await root.LmLinkedReview.seed(reviewContext);
+      return result;
     }
-    async function restoreFromCloud(projectId) {
+    async function restoreFromCloud(projectId, { onProgress = () => {} } = {}) {
+      onProgress('Reading cloud project details…');
       const remote=await adapter.manifest(projectId);
       const project=remote.project;
       const parts=remote.parts.filter(part=>!part.deleted);
-      const link={version:1,account,projectId,initializing:false,documents:{},
+      const link={version:1,account,projectId,linkedAt:new Date().toISOString(),initializing:false,documents:{},
         parts:parts.map(part=>({id:part.id,title:part.title,synopsis:part.synopsis||''}))};
       const manifest={title:project.title,type:project.type,language:project.language,
         author:project.metadata?.author||'',synopsis:project.metadata?.synopsis||'',
@@ -601,18 +739,28 @@
         parts:link.parts.map(part=>({title:part.title,synopsis:part.synopsis,chapters:[]}))};
       await folder.writeJson(manifestPath,manifest);
       if(project.type!=='news')await folder.writeJson(draftsPath,{drafts:[]});
-      for(const item of remote.documents){
+      const total=remote.documents.filter(item=>!item.deleted&&supported(item.kind)).length;
+      let completed=0;
+      for(const item of [...remote.documents].sort((a,b)=>Number(a.kind==='recovery')-Number(b.kind==='recovery'))){
         if(item.deleted||!supported(item.kind))continue;
+        onProgress(`Downloading document ${completed+1} of ${total}…`);
         const body=await adapter.readDocument(item.id,{revision:item.revision,scan:true});
         const path=await addLocal(item,body,link);
+        completed++;
         link.documents[item.id]={path,legacyId:item.id,kind:item.kind,remoteRevision:item.revision,
-          baseline:await digest([item.kind,item.title,root.LmParagraphModel.toText(body.paragraphs)])};
+          remoteBaseline:await documentHash(item.kind,item.title,root.LmParagraphModel.toText(body.paragraphs),item.settings),settingsVersion:1};
+        if(item.kind==='chapter')link.documents[item.id].chapterIndex=Object.values(link.documents).filter(row=>row.kind==='chapter').length-1;
       }
+      const restored=await inventory(folder);
+      const hashes=new Map(restored.documents.map(row=>[row.path,row.hash]));
+      for(const row of Object.values(link.documents))row.baseline=hashes.get(row.path);
+      onProgress('Saving naming, facts and project settings…');
       const metadata=remote.metadata.filter(row=>!row.deleted);
       const groups=project.type==='news'?[['news','NewsDesk_Articles.json',['news-article'],'news-state']]:[
         ['naming','Story_Naming.json',['naming-category','naming-entry'],'naming-state'],
         ['facts','Story_Facts.json',['fact']],
-        ['dictionary','Story_Word_Editing.json',['dictionary-rule'],'dictionary-state']
+        ['dictionary','Story_Word_Editing.json',['dictionary-rule'],'dictionary-state'],
+        ['editor','Project_Editor_Settings.json',[],'editor-advanced']
       ];
       for(const [key,file,kinds,settings] of groups){
         const rows=metadata.filter(row=>kinds.includes(row.kind)||(settings&&row.kind==='project-settings'&&row.payload.id===settings));
@@ -624,8 +772,35 @@
       await folder.writeJson(journalPath,link);
     }
 
-    return { readLink, sync, restoreFromCloud, preview: () => inventory(folder, { preview: true }) };
+    async function recoverMissingFile(path){
+      const link=await readLink();
+      if(!link?.projectId)throw new Error('This folder has no cloud project link.');
+      const match=Object.entries(link.documents||{}).find(([,item])=>item.path===path);
+      if(!match)throw new Error('No matching cloud document was found. The local record has been kept.');
+      const [id,previous]=match;
+      const remote=await adapter.manifest(link.projectId);
+      const document=remote.documents.find(item=>item.id===id&&!item.deleted);
+      if(!document||document.revision!==previous.remoteRevision){
+        throw new Error('The cloud document has changed. Review its current copy before recovering this file.');
+      }
+      const body=await adapter.readDocument(id,{revision:document.revision,includeDeleted:true});
+      const text=root.LmParagraphModel.toText(body.paragraphs);
+      let directory=handle;
+      const segments=root.LmLocalFolderAdapter.pathParts(path);
+      const filename=segments.pop();
+      for(const segment of segments)directory=await directory.getDirectoryHandle(segment,{create:true});
+      // Recheck the destination before writing the recovered cloud copy.
+      try{
+        await directory.getFileHandle(filename);
+        throw new Error('The local file already exists. Recovery was stopped.');
+      }catch(error){if(error.name!=='NotFoundError')throw error;}
+      await folder.writeText(path,text);
+    }
+
+    const reviewContext={handle,connection,folder,readLink,inventory:options=>inventory(folder,options),
+      metadataGroup,folderMetadata,documentHash,digest,comparable,uploadOperations,rowHash};
+    return { readLink, sync, recoverMissingFile, restoreFromCloud, reviewContext,async close(){await editorLease?.release();editorLease=null;},preview: () => inventory(folder, { preview: true }) };
   }
 
-  root.LmFolderSync = Object.freeze({ create, holdLocalEditor, releaseLocalEditor, newsDatasets, newsFromRows });
+  root.LmFolderSync = Object.freeze({ create, lockKey, holdLocalEditor, releaseLocalEditor, newsDatasets, newsFromRows });
 })(typeof window === 'undefined' ? globalThis : window);

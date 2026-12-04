@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { assertProjectSession } from './project-sessions.js';
 import { ApiError, check, uuid, text, integer, object, canonical, jsonValue } from './validation.js';
 
 const kinds = ['chapter', 'draft', 'recovery', 'trash', 'article'];
@@ -50,18 +51,19 @@ export function storage(database) {
         return { id, revision: 0 };
       }));
     },
-    async listProjects(actor, after, limit) {
+    async listProjects(actor, after, limit, { administrator = false } = {}) {
       return database.withClient(async client => {
-        const result = await client.query('SELECT p.id,p.title,p.type,p.language,p.revision,p.workspace_id FROM projects p JOIN workspaces w ON w.id=p.workspace_id WHERE w.owner_id=$1 AND NOT p.admin_blocked AND NOT (p.metadata ? \'deletedAt\') AND ($2::uuid IS NULL OR p.id>$2) ORDER BY p.id LIMIT $3', [actor,after || null,limit]);
+        const result = await client.query('SELECT p.id,p.title,p.type,p.language,p.revision,p.workspace_id FROM projects p LEFT JOIN workspaces w ON w.id=p.workspace_id WHERE ($4::boolean OR w.owner_id=$1) AND ($4::boolean OR NOT p.admin_blocked) AND NOT (p.metadata ? \'deletedAt\') AND ($2::uuid IS NULL OR p.id>$2) ORDER BY p.id LIMIT $3', [actor,after || null,limit,administrator]);
         return result.rows;
       });
     },
-    async deleteProject(actor, projectId, body) {
+    async deleteProject(actor, projectId, body, {sessionId}={}) {
       uuid(projectId); integer(body.baseRevision);
       return database.withClient(client => transaction(client, async () => {
         const result=await client.query('SELECT p.revision,p.metadata FROM projects p JOIN workspaces w ON w.id=p.workspace_id WHERE p.id=$1 AND w.owner_id=$2 FOR UPDATE OF p',[projectId,actor]);
         const row=result.rows[0];
         check(row,'Workspace access denied.',403,'forbidden');
+        await assertProjectSession(client,projectId,sessionId);
         if(row.metadata.deletedAt)return {id:projectId,deleted:true};
         check(row.revision===body.baseRevision,'Project changed. Refresh the list and try again.',409,'revision_conflict');
         await client.query('UPDATE projects SET metadata=$2,revision=revision+1,updated_at=now() WHERE id=$1',[projectId,{...row.metadata,deletedAt:new Date().toISOString()}]);
@@ -81,7 +83,7 @@ export function storage(database) {
           rendering: { naming: naming.rows[0] || null } };
       }));
     },
-    async apply(actor, projectId, body, {staged=false}={}) {
+    async apply(actor, projectId, body, {staged=false,sessionId}={}) {
       object(body); uuid(projectId); uuid(body.operationId);
       jsonValue(body,staged?1500000:20000);
       check(body.protocolVersion === 1, 'Unsupported protocol version.', 409, 'protocol_mismatch');
@@ -90,6 +92,7 @@ export function storage(database) {
       return database.withClient(client => transaction(client, async () => {
         const project = await client.query('SELECT revision,type,language,metadata FROM projects WHERE id=$1 FOR UPDATE', [projectId]);
         await authorize(client, projectId, actor, true);
+        await assertProjectSession(client,projectId,sessionId);
         const receipt = await client.query('SELECT actor_id,request_hash,response FROM operation_receipts WHERE project_id=$1 AND operation_id=$2', [projectId,body.operationId]);
         if (receipt.rows.length) {
           check(receipt.rows[0].actor_id === actor && receipt.rows[0].request_hash === hash, 'Operation ID was reused.', 409, 'operation_reused');
@@ -98,6 +101,7 @@ export function storage(database) {
         const revision = project.rows[0].revision + 1;
         const touched = new Set();
         const patched = new Set();
+        const changedChapterTitles = new Set();
         let namingChanged=false;
         for (const operation of body.operations) {
           object(operation);
@@ -126,7 +130,7 @@ export function storage(database) {
           } else if (operation.type === 'document.create') {
             uuid(operation.id); text(operation.title); check(kinds.includes(operation.kind), 'Invalid document kind.');
             if (operation.partId) uuid(operation.partId);
-            if(operation.kind==='chapter'){const duplicate=await client.query("SELECT id FROM documents WHERE project_id=$1 AND kind='chapter' AND deleted=false AND lower(trim(title))=lower(trim($2))",[projectId,operation.title]);check(!duplicate.rows.length,'A chapter with this title already exists.',409,'revision_conflict');}
+            if(operation.kind==='chapter') changedChapterTitles.add(operation.id);
             await client.query('INSERT INTO documents(id,project_id,part_id,kind,title,settings,revision) VALUES($1,$2,$3,$4,$5,$6,0)', [operation.id,projectId,operation.partId || null,operation.kind,operation.title,{}]);
             touched.add(operation.id);
           } else if (operation.type === 'document.patch') {
@@ -161,10 +165,8 @@ export function storage(database) {
             const settings = operation.settings === undefined ? document.settings : object(operation.settings);
             if(settings.documentOrder!==undefined)integer(settings.documentOrder);
             check(Object.keys(settings).every(key => !['text','content','body','paragraphs'].includes(key)), 'Body text cannot be stored as document settings.');
-            if((operation.kind??document.kind)==='chapter'&&!(operation.deleted??document.deleted)){
-              const duplicate=await client.query("SELECT id FROM documents WHERE project_id=$1 AND id<>$2 AND kind='chapter' AND deleted=false AND lower(trim(title))=lower(trim($3))",[projectId,operation.id,operation.title??document.title]);
-              check(!duplicate.rows.length,'A chapter with this title already exists.',409,'revision_conflict');
-            }
+            if ((operation.kind ?? document.kind) === 'chapter' && !(operation.deleted ?? document.deleted) &&
+                (operation.title !== undefined || operation.kind !== undefined || operation.deleted !== undefined)) changedChapterTitles.add(operation.id);
             await client.query('UPDATE documents SET title=$3,kind=$4,part_id=$5,settings=$6,deleted=$7,revision=$8 WHERE id=$1 AND project_id=$2', [operation.id,projectId,operation.title ?? document.title,operation.kind ?? document.kind,operation.partId === undefined ? document.part_id : operation.partId,settings,operation.deleted === undefined ? document.deleted : Boolean(operation.deleted),revision]);
           } else if (operation.type === 'metadata.put') {
             uuid(operation.id); integer(operation.baseRevision); check(metadataKinds.includes(operation.kind), 'Invalid metadata kind.'); object(operation.payload);
@@ -174,6 +176,12 @@ export function storage(database) {
             check((old.rows[0]?.revision || 0) === operation.baseRevision, 'Metadata revision changed.', 409, 'revision_conflict');
             await client.query('INSERT INTO metadata_records(project_id,kind,id,payload,revision,deleted) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(project_id,kind,id) DO UPDATE SET payload=$4,revision=$5,deleted=$6', [projectId,operation.kind,operation.id,operation.payload,revision,Boolean(operation.deleted)]);
           } else throw new ApiError(400, 'validation', 'Unsupported operation.');
+        }
+        if (changedChapterTitles.size) {
+          const duplicates = await client.query(`SELECT 1 FROM documents
+            WHERE project_id=$1 AND kind='chapter' AND NOT deleted GROUP BY lower(trim(title))
+            HAVING count(*) > 1 AND bool_or(id=ANY($2::uuid[])) LIMIT 1`, [projectId,[...changedChapterTitles]]);
+          check(!duplicates.rows.length,'A chapter with this title already exists.',409,'revision_conflict');
         }
         const response = { operationId: body.operationId, revision, documentIds: [...touched] };
         if(touched.size){
@@ -189,12 +197,12 @@ export function storage(database) {
         return response;
       }));
     },
-    async paragraphs(actor, documentId, revision, after, limit, aroundId) {
+    async paragraphs(actor, documentId, revision, after, limit, aroundId, {includeDeleted=false}={}) {
       return database.withClient(client => transaction(client, async () => {
         const result = await client.query('SELECT * FROM documents WHERE id=$1 FOR SHARE', [uuid(documentId)]);
         check(result.rows.length, 'Document not found.', 404, 'not_found');
         const document = result.rows[0]; await authorize(client, document.project_id, actor);
-        check(!document.deleted, 'Document is deleted.', 410, 'deleted');
+        check(!document.deleted||includeDeleted, 'Document is deleted.', 410, 'deleted');
         check(revision === undefined || document.revision === revision, 'Document changed; reload ranges.', 409, 'snapshot_changed');
         if (aroundId) {
           const anchor = await client.query('SELECT order_key FROM paragraphs WHERE document_id=$1 AND id=$2 AND deleted=false', [documentId,uuid(aroundId)]);

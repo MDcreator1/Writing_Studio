@@ -3,14 +3,22 @@ async function init() {
   showAppLoader(text().loadingProject);
   const wantsLocalProject = localStorage.getItem(PROJECT_MODE_KEY) === 'local';
   let loadedLocalProject = false;
+  let restoreError = null;
 
   try {
-    loadedLocalProject = await window.LmDatabaseEditor?.restore() || await restoreLocalProject();
+    loadedLocalProject = await window.LmDatabasePanel?.restoreSelectedLocalProject?.() || await window.LmDatabasePanel?.restoreLinkedProject?.() || await window.LmDatabaseEditor?.restore() || await restoreLocalProject();
   } catch (error) {
+    restoreError = error;
     console.warn('Saved story folder restore failed:', error);
+    if(typeof showMiniReminder==='function')showMiniReminder(error.message);
   }
 
-  if (wantsLocalProject && !loadedLocalProject) clearActiveStoryState();
+  if (wantsLocalProject && !loadedLocalProject&&!window.LmDatabaseEditor?.active()) clearActiveStoryState();
+  if(restoreError){
+    hideAppLoader(true);
+    showEditorProjectLoadFailure(restoreError.message,restoreError);
+    return;
+  }
 
   const projectGateMessage = !supportsLocalProjectFolders()
     ? text().projectUnsupported

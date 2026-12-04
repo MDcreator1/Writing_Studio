@@ -290,6 +290,7 @@ function setCopyParaMode(mode) {
 }
 
 function savePasteCopySettings() {
+  window.LmProjectData?.scheduleSave();
   localStorage.setItem(getStoryStorageKey(PASTE_SETTINGS_ENABLED_KEY), String(isPasteSettingsEnabled));
   localStorage.setItem(getStoryStorageKey(COPY_SETTINGS_ENABLED_KEY), String(isCopySettingsEnabled));
   localStorage.setItem(getStoryStorageKey(COPY_PARA_MODE_KEY), copyParaMode);
@@ -776,10 +777,46 @@ function setEditorReplaceScope(scope, options = {}) {
 }
 
 function showProjectGate(message = text().projectGateBody) {
+  if(typeof isHomePage==='function'&&!isHomePage()){
+    hideProjectGate();
+    showEditorProjectLoadFailure(message);
+    return;
+  }
   const gate = document.getElementById('project-gate');
   if (!gate) return;
   setText('projectGateBody', message);
   gate.classList.add('is-visible');
+}
+
+function showEditorProjectLoadFailure(message,error=null) {
+  hideProjectGate();
+  document.getElementById('editorProjectLoadFailure')?.remove();
+  const panel=document.createElement('dialog');panel.id='editorProjectLoadFailure';panel.className='editor-project-load-failure';
+  panel.setAttribute('aria-labelledby','editorProjectLoadFailureTitle');
+  const title=document.createElement('h2');title.id='editorProjectLoadFailureTitle';title.textContent='Project could not be opened';
+  const detail=document.createElement('p');detail.textContent=message;
+  const status=document.createElement('p');status.setAttribute('role','status');
+  const actions=document.createElement('div');actions.className='editor-project-load-actions';
+  const add=(label,action)=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.onclick=action;actions.append(button);return button;};
+  add('Back to Home',()=>navigateToHomePage());
+  add('Retry',()=>window.location.reload());
+  if(typeof error?.openCloudCopy==='function')add('Open cloud copy',async()=>{
+    for(const button of actions.children)button.disabled=true;
+    try{await error.openCloudCopy();}
+    catch(failure){status.textContent=failure.message;for(const button of actions.children)button.disabled=false;}
+  });
+  if(typeof error?.recoverMissingLocalFile==='function'){
+    add('Recover missing file & retry',async()=>{
+      for(const button of actions.children)button.disabled=true;
+      status.textContent='Recovering the missing file from its unchanged cloud copy…';
+      try{await error.recoverMissingLocalFile();window.location.reload();}
+      catch(failure){status.textContent=failure.message;for(const button of actions.children)button.disabled=false;}
+    });
+  }
+  panel.append(title,detail,status,actions);
+  panel.addEventListener('cancel',event=>{event.preventDefault();navigateToHomePage();});
+  panel.addEventListener('close',()=>panel.remove(),{once:true});
+  document.body.append(panel);panel.showModal();
 }
 
 function hideProjectGate() {

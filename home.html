@@ -9,12 +9,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lekhak Manch — Home</title>
   <link rel="stylesheet" href="assets/shared/css/00-base.css?v=20260906-theme-variants">
-  <link rel="stylesheet" href="assets/shared/css/01-find-modals.css?v=20261117-project-library">
-  <link rel="stylesheet" href="assets/pages/home/css/00-home-page.css?v=20260610-scenario-overview">
+  <link rel="stylesheet" href="assets/shared/css/01-find-modals.css?v=20261121-panel-close">
+  <link rel="stylesheet" href="assets/pages/home/css/00-home-page.css?v=20261121-cloud-recent-style">
   <link rel="stylesheet" href="assets/shared/css/99-theme-overrides.css?v=20260906-lagoon-muted">
   <link rel="stylesheet" href="assets/pages/home/css/01-home-responsive.css?v=20261102-home-responsive">
 <style>#storyLibraryBtn[hidden], #projectBtn[hidden], #homeRecentStorageTabs[hidden] { display: none !important; }</style>
-  <link rel="stylesheet" href="assets/shared/css/cloud-login.css?v=storage-settings-layout">
+  <link rel="stylesheet" href="assets/shared/css/cloud-login.css?v=20261129-recent-loading">
+  <link rel="stylesheet" href="assets/shared/css/linked-review.css?v=20261122-review">
 </head>
 
 <body data-page="home">
@@ -231,16 +232,12 @@
           </button>
         </div>
       </div>
-      <div id="homeRecentStorageTabs" role="group" aria-label="Project storage" hidden>
-        <button type="button" data-recent-storage="local" onclick="renderHomeRecentProjectsPanel('local')">Local</button>
-        <button type="button" data-recent-storage="cloud" onclick="renderHomeRecentProjectsPanel('cloud')">Cloud</button>
-        <button type="button" data-recent-storage="synced" onclick="renderHomeRecentProjectsPanel('synced')" aria-label="Synced projects" title="Synced projects">⇄</button>
-      </div>
-      <div class="home-recent-projects-list lm-id-homeRecentProjectsPanelList" id="homeRecentProjectsPanelList"></div>
+      <div id="homeRecentStorageTabs" hidden></div>
+      <div class="home-recent-projects-list story-library-list lm-side-info-custom-scroll lm-id-homeRecentProjectsPanelList" id="homeRecentProjectsPanelList"></div>
     </div>
   </div>
 
-  <script src="assets/shared/js/00-icon-registry.js?v=20260608-collapse-chevron-icon"></script>
+  <script src="assets/shared/js/00-icon-registry.js?v=20261121-project-transfers"></script>
   <script src="assets/shared/js/01-shortcut-tooltips.js?v=20260608-file-renames"></script>
   <script src="assets/shared/js/02-floating-panel-focus-return.js?v=20260608-file-renames"></script>
   <script src="assets/shared/js/03-theme-controller.js?v=20260906-theme-variant-switch-final"></script>
@@ -254,17 +251,23 @@
   <script src="assets/shared/js/06i-working-store.js?v=20261111-folder-sync"></script>
   <script src="assets/shared/js/06j-editor-working-copy.js?v=20261110-cache-v4"></script>
   <script src="assets/shared/js/06k-sync-identity.js?v=20261110-cache-v4"></script>
-  <script src="assets/shared/js/06l-remote-adapter.js?v=cloud-admin-8"></script>
+  <script src="assets/shared/js/06l-remote-adapter.js?v=20261122-review-restore"></script>
   <script src="assets/shared/js/06m-database-profiles.js?v=20261113-cloud-login"></script>
-  <script src="assets/shared/js/06n-remote-workspace.js?v=20261112-advanced-db"></script>
-  <script src="assets/shared/js/06o-database-editor.js?v=20261117-project-library"></script>
-  <script src="assets/shared/js/06q-folder-sync.js?v=20261113-folder-recovery"></script>
-  <script src="assets/shared/js/06p-database-panel.js?v=admin-delete-confirm"></script>
-  <script src="assets/shared/js/06a-project-storage-foundation.js?v=20261117-project-library"></script>
+  <script src="assets/shared/js/06n-remote-workspace.js?v=20261121-complete-data"></script>
+  <script src="assets/shared/js/06s-project-session.js?v=20261121-project-sessions"></script>
+  <script src="assets/shared/js/06t-project-data.js?v=20261121-complete-data"></script>
+  <script src="assets/shared/js/06o-database-editor.js?v=20261122-review"></script>
+  <script src="assets/shared/js/06q-folder-sync.js?v=20261122-missing-file-recovery"></script>
+  <script src="assets/shared/js/06u-linked-review-model.js?v=20261122-review"></script>
+  <script src="assets/shared/js/06v-linked-review.js?v=20261129-local-only"></script>
+  <script src="assets/shared/js/06w-linked-review-panel.js?v=20261122-review"></script>
+  <script src="assets/shared/js/06p-database-panel.js?v=20261129-local-only"></script>
+  <script src="assets/shared/js/06a-project-storage-foundation.js?v=20261129-library-session"></script>
   <script src="assets/shared/js/06aa-naming-file-safety.js?v=20260905-authoritative-import"></script>
-  <script src="assets/shared/js/06b-workspace-restore-autosave.js?v=20261117-project-library"></script>
-  <script src="assets/shared/js/06c-workspace-library-settings.js?v=20261117-project-library"></script>
-  <script src="assets/shared/js/06d-editor-paste-settings.js?v=20261112-advanced-db"></script>
+  <script src="assets/shared/js/06b-workspace-restore-autosave.js?v=20261129-local-only"></script>
+  <script src="assets/shared/js/06ca-library-transfers.js?v=20261121-panel-close"></script>
+  <script src="assets/shared/js/06c-workspace-library-settings.js?v=20261129-recent-loading"></script>
+  <script src="assets/shared/js/06d-editor-paste-settings.js?v=20261121-project-data"></script>
   <script src="assets/pages/home/js/overview/00-home-overview-utils.js?v=20260610-scenario-overview"></script>
   <script src="assets/pages/home/js/overview/01-story-writing-overview.js?v=20260610-scenario-overview"></script>
   <script src="assets/pages/home/js/overview/02-novel-writing-overview.js?v=20260610-scenario-overview"></script>
@@ -272,7 +275,7 @@
   <script src="assets/pages/home/js/overview/04-essay-longform-overview.js?v=20260610-scenario-overview"></script>
   <script src="assets/pages/home/js/overview/05-poetry-overview.js?v=20260610-scenario-overview"></script>
   <script src="assets/pages/home/js/overview/06-screenplay-overview.js?v=20260610-scenario-overview"></script>
-  <script src="assets/pages/home/js/00-home-page.js?v=20261113-cloud-login"></script>
+  <script src="assets/pages/home/js/00-home-page.js?v=20261129-library-session"></script>
   <script src="assets/pages/home/js/01-home-responsive.js?v=20261102-home-responsive"></script>
 </body>
 

@@ -293,6 +293,7 @@ function setEditorReviewModeMarginDefault(value) {
   const stored = lmEditorAdvancedStored();
   stored.reviewModeMargin = safeValue;
   localStorage.setItem(LM_EDITOR_ADVANCED_SETTINGS_KEY, JSON.stringify(stored));
+  window.LmProjectData?.scheduleSave();
   const advancedInput = document.querySelector('[data-advanced-runtime-key="reviewModeMargin"]');
   if (advancedInput) advancedInput.value = String(safeValue);
   return safeValue;
@@ -346,6 +347,7 @@ function toggleEditorQuickSettingPin(event, key) {
   const pins = editorQuickSettingsPins();
   pins[key] = !pins[key];
   localStorage.setItem(LM_EDITOR_QUICK_SETTINGS_PINS_KEY, JSON.stringify(pins));
+  window.LmProjectData?.scheduleSave();
 
   if (!pins[key]) {
     if (key === 'autoscroll' && typeof isEditorAutoScrollModeSelectorOpen !== 'undefined') isEditorAutoScrollModeSelectorOpen = false;
@@ -552,6 +554,7 @@ function toggleAdvancedEditorSettingInfo(event, key) {
 function setAdvancedEditorExplanationLanguage(language) {
   const nextLanguage = language === 'hi' ? 'hi' : 'en';
   localStorage.setItem(LM_EDITOR_ADVANCED_EXPLANATION_LANGUAGE_KEY, nextLanguage);
+  window.LmProjectData?.scheduleSave();
   LM_EDITOR_ADVANCED_SCHEMA.forEach(item => {
     const copy = lmEditorAdvancedExplanation(item, nextLanguage);
     const description = document.querySelector(`[data-advanced-setting-description="${item.key}"]`);
@@ -1164,6 +1167,7 @@ function storeAdvancedGlobalControls(next = lmEditorAdvancedStored()) {
   }
 
   localStorage.setItem(LM_EDITOR_ADVANCED_SETTINGS_KEY, JSON.stringify(next));
+  window.LmProjectData?.scheduleSave();
   return next;
 }
 
@@ -1264,6 +1268,7 @@ async function saveAdvancedEditorSettings() {
 
   if (window.LmAdvancedImportPromoteSettings?.saveFromPanel?.() === false) return;
   localStorage.setItem(LM_EDITOR_ADVANCED_SETTINGS_KEY, JSON.stringify(next));
+  window.LmProjectData?.scheduleSave();
   document.documentElement.style.setProperty('--editor-padding-bottom', next.editorBottomPadding + '%');
 
   const autoScrollTemplate = advancedAutoScrollTemplateFromPanel();

@@ -4,18 +4,31 @@ const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
+const http = require('node:http');
+async function serveFixture(req,res){
+  const pathname=new URL(req.url,'http://localhost').pathname;
+  if(pathname.split('/').some(part=>part==='..')||!/^\/(?:tmp\/storage-browser-test\.html|[a-z-]+\.html|assets\/[a-zA-Z0-9_./-]+)$/.test(pathname)){res.writeHead(404).end();return;}
+  try{
+    const content=await fs.promises.readFile(path.join(__dirname,'..',pathname));
+    const type={'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml'}[path.extname(pathname)];
+    res.writeHead(200,{'Content-Type':type||'application/octet-stream'}).end(content);
+  }catch{res.writeHead(404).end();}
+}
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 (async () => {
+  const fixture=http.createServer(serveFixture);
+  await new Promise((resolve,reject)=>fixture.once('error',reject).listen(0,'127.0.0.1',resolve));
+  const origin='http://127.0.0.1:'+fixture.address().port;
   let apiServer,engine;
   let apiPort;
-  if(process.argv.includes('--database')){
+  if((process.argv.includes('--database')||process.argv.includes('--stability'))){
     const {PGlite}=require('../server/node_modules/@electric-sql/pglite');
     const {migrate}=await import('../server/src/db.js');
     const {createApi,tokenDigest}=await import('../server/src/http.js');
     engine=new PGlite();let queue=Promise.resolve();
     const database={withClient(action){const task=queue.then(()=>action({query:(sql,params)=>!params&&sql.includes(';')?engine.exec(sql):engine.query(sql,params)}));queue=task.catch(()=>{});return task;}};
     await migrate(database);
-    apiServer=createApi({database,instanceId:randomUUID(),tokens:new Map([[tokenDigest('browser-synthetic-token'),randomUUID()]]),allowedOrigins:['http://127.0.0.1:8766']});
+    apiServer=createApi({database,instanceId:randomUUID(),tokens:new Map([[tokenDigest('browser-synthetic-token'),randomUUID()]]),allowedOrigins:[origin],rateLimit:3000});
     await new Promise(resolve=>apiServer.listen(0,'127.0.0.1',resolve));apiPort=apiServer.address().port;
   }
   const browser = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', [
@@ -41,11 +54,11 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
       socket.send(JSON.stringify({ id: requestId, method, params }));
     });
     await send('Runtime.enable');
-    await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
-    const query=new URLSearchParams();if(process.argv.includes('--legacy'))query.set('legacy','1');if(apiPort)query.set('apiPort',String(apiPort));
-    await send('Page.navigate', { url: 'http://127.0.0.1:8766/tmp/storage-browser-test.html?' + query });
+    await send('Emulation.setDeviceMetricsOverride',{width:process.argv.includes('--mobile')?390:1280,height:900,deviceScaleFactor:1,mobile:process.argv.includes('--mobile')});
+    const query=new URLSearchParams();if(process.argv.includes('--legacy'))query.set('legacy','1');if(apiPort)query.set(process.argv.includes('--stability')?'stabilityPort':'apiPort',String(apiPort));
+    await send('Page.navigate', { url: origin+'/tmp/storage-browser-test.html?' + query });
     let result = '';
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < 600; i++) {
       await sleep(200);
       const response = await send('Runtime.evaluate', { expression: '({text:document.getElementById("result")?.textContent,keyboard:Boolean(window.__databaseKeyboardSaveRequested),screenshot:window.__databaseScreenshotRequested})', returnByValue: true });
       const observed=response.result.value || {};
@@ -63,11 +76,16 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
       if (/BROWSER_PASS|BROWSER_FAIL/.test(result)) break;
     }
     console.log(result);
+    if(!result.includes('BROWSER_PASS')){
+      const state=await send('Runtime.evaluate',{expression:'({stage:window.__testStage,frames:[...document.querySelectorAll("iframe")].map(f=>({dialogs:[...f.contentDocument.querySelectorAll("dialog[open],.lm-app-panel")].map(n=>n.innerText.slice(0,1000)),db:f.contentWindow.LmDatabaseEditor?.current(),errors:f.contentWindow.__testErrors}))})',returnByValue:true});
+      console.log(JSON.stringify(state.result?.value));
+    }
     if (!result.includes('BROWSER_PASS')) process.exitCode = 1;
     await send('Browser.close');
   } finally {
     socket?.close();
     browser.kill();
+    fixture.close();
     if(apiServer)await new Promise(resolve=>apiServer.close(resolve));
     if(engine)await engine.close();
   }

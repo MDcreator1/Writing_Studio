@@ -151,19 +151,27 @@ ${functions}
          await io.writeJson('Story_Drafts.json',{drafts:[{id:'legacy-a',title:'Folder draft',contentPath:'Drafts/a.txt'}]});
          await io.writeText('Drafts/a.txt','Original');
          const conn=await LmDatabaseProfiles.connect({name:'Hybrid fixture',baseUrl:'http://127.0.0.1:'+new URLSearchParams(parent.location.search).get('apiPort'),token:'browser-synthetic-token'});
+         setLocalProjectSession(false);
          const engine=LmFolderSync.create(testFolder,conn);
          const result=await engine.sync({linkNew:true});
          const link=await engine.readLink();
          const documentId=Object.entries(link.documents).find(([,row])=>row.path==='Drafts/a.txt')[0];
+         const remoteLease=await LmProjectSession.acquire(conn,result.projectId);
+         async function acceptCloud(){
+           const panel=window.LmLinkedReviewPanel;
+           window.LmLinkedReviewPanel={...panel,open:(review,apply)=>apply({choices:Object.fromEntries(review.rows.map(row=>[row.key,'cloud']))})};
+           try{return await LmLinkedReview.synchronize(engine.reviewContext,{interactive:true});}
+           finally{window.LmLinkedReviewPanel=panel;}
+         }
          const state=await conn.adapter.manifest(result.projectId);
          if(result.pushed!==2||state.documents.length!==2||!state.parts.some(part=>state.documents.some(doc=>doc.kind==='chapter'&&doc.part_id===part.id))||!state.metadata.some(row=>row.payload.id==='naming-state'))throw Error('Folder migration failed');
          await conn.adapter.apply(result.projectId,{protocolVersion:1,operationId:crypto.randomUUID(),operations:[
            {type:'part.put',id:state.parts[0].id,baseRevision:state.parts[0].revision,orderKey:Number(state.parts[0].order_key),title:'Part changed online',synopsis:'New part summary'},
            {type:'project.update',baseRevision:state.project.revision,title:state.project.title,author:'Sync Author'}
          ]});
-         await engine.sync();
+         const reviewed=await acceptCloud();
          const syncedInfo=await io.readJson('Chapters_info.json');
-         if(syncedInfo.author!=='Sync Author'||syncedInfo.parts[0].synopsis!=='New part summary'||syncedInfo.parts[0].chapters.length!==1)throw Error('Project and Part details did not sync without losing chapters');
+         if(syncedInfo.author!=='Sync Author'||syncedInfo.parts[0].synopsis!=='New part summary'||syncedInfo.parts[0].chapters.length!==1)throw Error('Project and Part details did not sync without losing chapters '+JSON.stringify({reviewed,syncedInfo,localOnly:isLocalOnlyProjectSession()}));
          await io.writeText('Drafts/a.txt','Local edit');
          if((await engine.sync()).pushed!==1)throw Error('Local push failed');
          async function serverEdit(text){
@@ -171,19 +179,22 @@ ${functions}
            await conn.adapter.apply(result.projectId,{protocolVersion:1,operationId:crypto.randomUUID(),operations:[{type:'document.patch',id:documentId,baseRevision:body.revision,deletedIds:[],upserts:[{...body.paragraphs[0],text}]}]});
          }
          let unlock;let acquired;const ready=new Promise(resolve=>{acquired=resolve;});
-         const localEditor=navigator.locks.request('lekhak-folder-sync',{mode:'shared'},()=>new Promise(resolve=>{unlock=resolve;acquired();}));
+         const localEditor=navigator.locks.request(await LmFolderSync.lockKey(testFolder),{mode:'shared'},()=>new Promise(resolve=>{unlock=resolve;acquired();}));
          await ready;await serverEdit('Remote edit');
          try{const deferred=await engine.sync();if(!deferred.deferred||await io.readText('Drafts/a.txt')!=='Local edit')throw Error('Active editor download guard failed');}
          finally{unlock();await localEditor;}
-         if((await engine.sync()).pulled!==1||await io.readText('Drafts/a.txt')!=='Remote edit')throw Error('Remote pull failed');
+         if((await acceptCloud()).pulled!==1||await io.readText('Drafts/a.txt')!=='Remote edit')throw Error('Remote pull failed');
          await io.writeText('Drafts/a.txt','Both local');await serverEdit('Both remote');
          const conflict=(await engine.sync()).conflicts[0];
-         if(!conflict?.canChoose||await io.readText('Drafts/a.txt')!=='Both local')throw Error('Concurrent changes were not preserved');
-         await engine.sync({resolutions:{[conflict.id]:{side:'server',localHash:conflict.localHash,remoteHash:conflict.remoteHash}}});
-         if(await io.readText('Drafts/a.txt')!=='Both remote'||await io.readText('.lekhak-sync/backups/'+conflict.localHash+'.txt')!=='Both local')throw Error('Conflict selection did not preserve backup');
+         if(!conflict||await io.readText('Drafts/a.txt')!=='Both local')throw Error('Concurrent changes were not preserved');
+         await acceptCloud();
+         const dir=await io.getDirectoryHandle('.lekhak-sync/review-backups');
+         let backedUp=false;
+         for await(const entry of dir.values())if(JSON.parse(await (await entry.getFile()).text()).files['Drafts/a.txt']==='Both local')backedUp=true;
+         if(await io.readText('Drafts/a.txt')!=='Both remote'||!backedUp)throw Error('Conflict selection did not preserve backup');
          const newDraft=crypto.randomUUID(),paragraph=crypto.randomUUID();
          await conn.adapter.apply(result.projectId,{protocolVersion:1,operationId:crypto.randomUUID(),operations:[{type:'document.create',id:newDraft,kind:'draft',title:'Mobile draft'},{type:'document.patch',id:newDraft,baseRevision:0,deletedIds:[],upserts:[{id:paragraph,orderKey:1024,text:'From phone',separator:''}]}]});
-         await engine.sync();await LmFolderSync.create(testFolder,conn).sync();
+         await acceptCloud();await LmFolderSync.create(testFolder,conn).sync();
          const rows=(await io.readJson('Story_Drafts.json')).drafts;
          if(rows.filter(row=>row.id===newDraft).length!==1||await io.readText(rows.find(row=>row.id===newDraft).contentPath)!=='From phone')throw Error('New server draft copy or reopen failed');
          await io.writeJson('Story_Facts.json',{facts:[{id:'fact-1',keyword:'Place',description:'Local fact',createdAt:'2026-01-01T00:00:00.000Z'}]});
@@ -191,7 +202,7 @@ ${functions}
          const fact=(await conn.adapter.manifest(result.projectId)).metadata.find(row=>row.kind==='fact'&&row.payload.id==='fact-1');
          if(fact?.payload.description!=='Local fact')throw Error('Metadata push failed');
          await conn.adapter.apply(result.projectId,{protocolVersion:1,operationId:crypto.randomUUID(),operations:[{type:'metadata.put',id:fact.id,kind:'fact',baseRevision:fact.revision,payload:{...fact.payload,description:'Remote fact'}}]});
-         await engine.sync();
+         await acceptCloud();await remoteLease.release();
          if((await io.readJson('Story_Facts.json')).facts[0].description!=='Remote fact')throw Error('Metadata pull failed');
          const homeStore=await LmWorkingStore.open();let reads=0;
          const limited={...conn,adapter:{...conn.adapter,readDocument(...args){reads++;return conn.adapter.readDocument(...args);}}};
@@ -202,7 +213,7 @@ ${functions}
          window.eval(await (await fetch('/assets/shared/js/06m-database-profiles.js')).text());
          if(!(await LmDatabaseProfiles.resume(conn.profile.id)))throw Error('Database session did not survive script reload');
 
-         openDatabaseConnectionPanel();
+         LmDatabasePanel.open();
          let historyDialog=document.querySelector('.lm-app-panel[data-database-ui]');
          historyDialog.querySelector('[aria-label="Remove Hybrid fixture"]').click();
          for(let i=0;i<100&&LmDatabaseProfiles.list().some(row=>row.id===conn.profile.id);i++)await new Promise(resolve=>setTimeout(resolve,20));
@@ -210,9 +221,9 @@ ${functions}
          historyDialog.close();await new Promise(resolve=>setTimeout(resolve,50));
          const endpoint='http://127.0.0.1:'+new URLSearchParams(parent.location.search).get('apiPort');
          for(const name of ['Remove A','Remove B'])await LmDatabaseProfiles.connect({name,baseUrl:endpoint,token:'browser-synthetic-token'});
-         openDatabaseConnectionPanel();historyDialog=document.querySelector('.lm-app-panel[data-database-ui]');
+         LmDatabasePanel.open();historyDialog=document.querySelector('.lm-app-panel[data-database-ui]');
          const confirm=window.confirm;window.confirm=()=>true;
-         [...historyDialog.querySelectorAll('button')].find(button=>button.textContent==='सभी connections हटाएँ').click();
+         [...historyDialog.querySelectorAll('button')].find(button=>button.textContent==='Remove All Connections').click();
          window.confirm=confirm;
          for(let i=0;i<100&&LmDatabaseProfiles.list().length;i++)await new Promise(resolve=>setTimeout(resolve,20));
          if(LmDatabaseProfiles.list().length)throw Error('Clear history failed');
@@ -228,7 +239,7 @@ ${functions}
          if(library.hidden||!tabs.hidden)throw Error('Local Library mode incorrect');
          closeHomeRecentProjectsPanel();
          await LmDatabasePanel.disconnectHome();
-         openDatabaseConnectionPanel();
+         LmDatabasePanel.open();
          const setup=document.querySelector('.lm-app-panel[data-database-ui]');
          setup.querySelector('[aria-label="API server URL"]').value=endpoint;
          setup.querySelector('[aria-label="Session token"]').value='browser-synthetic-token';
@@ -237,8 +248,15 @@ ${functions}
          const connection=LmDatabasePanel.homeConnection();
          if(!connection)throw Error('Home cloud connection failed');
          setup.close();
+         const preference='lekhak-linked-folder:'+JSON.stringify([connection.profile.instanceId,connection.profile.userId])+':without-sync';
+         localStorage.setItem(preference,'true');
+         await showMyFolderLibrary();
+         const cloudLibrary=document.getElementById('myFolderLibrary');
+         if(!cloudLibrary.textContent.includes('Hybrid fixture'))throw Error('Local folder preference hid signed-in cloud projects');
+         cloudLibrary.close();
+         localStorage.removeItem(preference);
          await renderHomeRecentProjectsPanel('cloud');
-         if(library.hidden||!tabs.hidden||homeRecentStorage!=='cloud')throw Error('Cloud Library mode incorrect');
+         if(library.hidden||!tabs.hidden)throw Error('Recent filters must stay hidden for cloud accounts');
          closeHomeRecentProjectsPanel();
          openNewStoryPanel();
          if(document.getElementById('homeNewProjectStorage').value!=='cloud')throw Error('Cloud New Project default incorrect');
@@ -251,8 +269,11 @@ ${functions}
            await LmLocalFolderAdapter.create(handle).writeJson('Chapters_info.json',{title:'Delete '+choice,type:'story',language:'hi',chapters:[],parts:[]});
            const linked=await LmDatabasePanel.linkNewHomeProject(handle);
            const project=(await connection.adapter.manifest(linked.projectId)).project;
+           rememberAccountRecentProject(connection,{id:project.id,cloudId:project.id,source:'cloud',linked:true,title:project.title,type:project.type});
+           await synchronizeAccountRecentProjects(connection);
            await renderHomeRecentProjectsPanel('cloud');
            if(!document.getElementById('homeRecentProjectsPanelList').textContent.includes(project.title))throw Error('Synced fixture missing');
+           if(document.querySelector('#homeRecentProjectsPanelList .recent-project-storage-tags'))throw Error('Duplicate recent storage icons must not be added');
            const task=removeHomeProject({reference:choice,handle},project);
            document.querySelector('.lm-app-panel form button[value="'+choice+'"]').click();
            await task;
@@ -303,15 +324,65 @@ ${functions}
        LmEditorWorkingCopy.disconnect();workingStore.close();
      })()\`);
      results.push('PASS editor open / draft input / save / durable queue / cache-reset guard / reopen');
+     if(new URLSearchParams(location.search).has('stabilityPort')){
+       await frame.contentWindow.eval(\`(async()=>{
+         const baseUrl='http://127.0.0.1:'+new URLSearchParams(parent.location.search).get('stabilityPort');
+         const token='browser-synthetic-token',id=crypto.randomUUID(),other=crypto.randomUUID();
+         let offline=false;
+         const laptop=LmRemoteAdapter.create({baseUrl,token,fetchImpl:(...args)=>offline?Promise.reject(Error('Offline')):fetch(...args)});
+         const phone=LmRemoteAdapter.create({baseUrl,token});
+         const {capabilities,account}=await laptop.connect();
+         const profile={id:crypto.randomUUID(),instanceId:capabilities.instanceId,userId:account.userId};
+         await laptop.createProject({id,title:'Reconnect',type:'story',language:'en'});
+         await LmDatabaseEditor.open({adapter:laptop,profile,capabilities,scopeId:JSON.stringify([profile.instanceId,profile.userId,profile.id])},id);
+         await LmDatabaseEditor.sync();
+         const doc=activeEditorDocument().id;
+         const body={sessionId:other,deviceName:'Phone'};
+         if((await phone.projectSession(id,'acquire',body)).acquired)throw Error('Occupied project acquired');
+         const second=crypto.randomUUID();
+         await phone.createProject({id:second,title:'Second',type:'story',language:'en'});
+         if(!(await phone.projectSession(second,'acquire',body)).acquired)throw Error('Different project blocked');
+         const editor=document.getElementById('editor');
+         for(const trigger of ['timer','online']){
+           offline=true;editor.textContent='Pending edit '+trigger;
+           editor.dispatchEvent(new InputEvent('input',{bubbles:true}));
+           await LmDatabaseEditor.save();
+           await LmDatabaseEditor.sync().catch(()=>{});
+           if(!LmDatabaseEditor.current().pending)throw Error('Offline queue missing');
+           offline=false;
+           if(trigger==='online')window.dispatchEvent(new Event('online'));
+           for(let i=0;i<160&&LmDatabaseEditor.current().pending;i++)await new Promise(r=>setTimeout(r,50));
+           if(LmDatabaseEditor.current().pending||LmParagraphModel.toText((await phone.readDocument(doc)).paragraphs)!=='Pending edit '+trigger)throw Error('Retry failed '+trigger);
+         }
+         await LmDatabaseProfiles.connect({id:profile.id,name:'Reconnect',baseUrl,token});
+         const profiles=LmDatabaseProfiles;
+         window.LmDatabaseProfiles={...profiles,async resume(){if(offline)throw Object.assign(Error('Offline'),{status:0});return {adapter:laptop,profile,capabilities,scopeId:JSON.stringify([profile.instanceId,profile.userId,profile.id])};}};
+         offline=true;editor.textContent='Offline startup edit';
+         editor.dispatchEvent(new InputEvent('input',{bubbles:true}));
+         await LmDatabaseEditor.save();await LmDatabaseEditor.sync().catch(()=>{});
+         LmDatabaseEditor.leave();
+         history.replaceState({},'', '/story-novel-project-editor.html?'+new URLSearchParams({databaseProfile:profile.id,databaseProject:id}));
+         await LmDatabaseEditor.restore();
+         if(!LmDatabaseEditor.current().offline||!getCleanEditorText().includes('Offline startup edit'))throw Error('Offline startup lost working copy');
+         offline=false;window.dispatchEvent(new Event('online'));
+         for(let i=0;i<160&&(LmDatabaseEditor.current().offline||LmDatabaseEditor.current().pending);i++)await new Promise(r=>setTimeout(r,50));
+         if(LmDatabaseEditor.current().offline||LmDatabaseEditor.current().pending||LmParagraphModel.toText((await phone.readDocument(doc)).paragraphs)!=='Offline startup edit')throw Error('Offline startup did not reconnect');
+         window.LmDatabaseProfiles=profiles;
+         await phone.projectSession(id,'takeover',body);
+         window.dispatchEvent(new Event('pageshow'));
+         for(let i=0;i<100&&!LmDatabaseEditor.current().sessionLost;i++)await new Promise(r=>setTimeout(r,25));
+         if(!LmDatabaseEditor.current().sessionLost||editor.contentEditable!=='false')throw Error('Old editor still active');
+         const old=await phone.readDocument(doc);
+         try{await laptop.updateDocument(id,doc,old.revision,{title:'Stale write'});throw Error('Accepted stale write');}catch(error){if(error.status!==423)throw error;}
+         await phone.projectSession(id,'release',body);
+       })()\`);
+       results.push('PASS independent sessions / offline queue / automatic retry and reconnect / takeover and stale-write rejection');
+     }
      const apiPort=new URLSearchParams(location.search).get('apiPort');
      if(apiPort){
        frame.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;border:0';
        await frame.contentWindow.eval(\`(async()=>{
-         openAdvancedEditorSettings();selectAdvancedEditorTopSection('developer');
-         const storageCategory=[...document.querySelectorAll('[data-advanced-developer-category]')].find(node=>node.textContent.includes('Storage & Database'));
-         if(!storageCategory)throw Error('Developer storage section missing');storageCategory.click();
-         [...document.querySelectorAll('button')].find(node=>node.textContent==='Open storage connections').click();
-         closeAdvancedEditorSettings();
+         LmDatabasePanel.open();
          const panel=document.querySelector('.lm-app-panel[data-database-ui]');
          panel.querySelector('[aria-label="Connection name"]').value='Browser connection';
          panel.querySelector('[aria-label="API server URL"]').value='http://127.0.0.1:\${apiPort}';
@@ -320,14 +391,14 @@ ${functions}
          for(let attempt=0;attempt<100&&(!panel.querySelector('select').value||panel.querySelector('select').disabled);attempt++)await new Promise(r=>setTimeout(r,50));
          const profileId=panel.querySelector('select').value;
          if(!profileId)throw Error('Connection panel did not authenticate: '+panel.querySelector('[role="status"]').textContent);
-         panel.querySelector('[aria-label="नए project का नाम"]').value='Database browser fixture';
+         panel.querySelector('[aria-label="New project name"]').value='Database browser fixture';
          [...panel.querySelectorAll('button')].find(button=>button.textContent==='Create database project').click();
          for(let attempt=0;attempt<150&&!LmDatabaseEditor.active();attempt++)await new Promise(r=>setTimeout(r,50));
          if(!LmDatabaseEditor.active())throw Error('Database-only editor did not activate: '+panel.querySelector('[role="status"]').textContent);
          if(projectDirectoryHandle!==null)throw Error('Database editor unexpectedly requires folder');
          const editor=document.getElementById('editor');
          editor.textContent='Database में हिंदी draft';
-         await manualSave();await LmDatabaseEditor.sync();
+         parent.__testStage='await manualSave();await LmDatabaseEditor.sync();';await manualSave();await LmDatabaseEditor.sync();
          const target=LmDatabaseEditor.current();
          const connection=LmDatabaseProfiles.connection(profileId);
          const documentId=activeEditorDocument().id;
@@ -336,7 +407,7 @@ ${functions}
          editor.textContent='Offline सुरक्षित draft';await manualSave();
          if(!LmDatabaseEditor.current().pending)throw Error('Offline save not staged');
          history.replaceState({},'', '/story-novel-project-editor.html?'+new URLSearchParams({databaseProfile:profileId,databaseProject:target.projectId}));
-         LmDatabaseEditor.leave();await init();
+         parent.__testStage='LmDatabaseEditor.leave();await init();';LmDatabaseEditor.leave();await init();
          if(!getCleanEditorText().includes('Offline सुरक्षित'))throw Error('Cached database reopen lost edits');
          isAutoSaveEnabled=false;
          editor.focus();editor.textContent='Keyboard offline draft';
@@ -351,11 +422,11 @@ ${functions}
            await new Promise(r=>setTimeout(r,50));
          }
          cache.close();if(!keyboardSaved)throw Error('Keyboard Ctrl+S did not persist draft');
-         const reconnected=await LmDatabaseProfiles.connect({id:profileId,name:'Browser connection',baseUrl:'http://127.0.0.1:\${apiPort}',token:'browser-synthetic-token'});
+         parent.__testStage='const reconnected=await LmDatabaseProfiles.connect';const reconnected=await LmDatabaseProfiles.connect({id:profileId,name:'Browser connection',baseUrl:'http://127.0.0.1:\${apiPort}',token:'browser-synthetic-token'});
          await LmDatabaseEditor.open(reconnected,target.projectId);await LmDatabaseEditor.sync();
          if(LmDatabaseEditor.current().pending)throw Error('Reconnect did not flush queue');
          if(!LmParagraphModel.toText((await reconnected.adapter.readDocument(documentId)).paragraphs).includes('Keyboard offline'))throw Error('Offline edit did not reach server');
-         const firstDraftId=activeEditorDocument().id,addButton=document.getElementById('addChapterBtn');
+         parent.__testStage='const firstDraftId=activeEditorDocument().id';const firstDraftId=activeEditorDocument().id,addButton=document.getElementById('addChapterBtn');
          if(addButton.textContent!==text().addDraft)throw Error('Existing add button should be labelled New Draft in Database mode');
          addButton.click();
          for(let attempt=0;attempt<100&&activeEditorDocument().id===firstDraftId;attempt++)await new Promise(r=>setTimeout(r,25));
@@ -370,8 +441,8 @@ ${functions}
          if(!getCleanEditorText().includes('Second draft before navigation'))throw Error('Navigation lost unsaved draft');
          await LmDatabaseEditor.sync();
          if(!LmParagraphModel.toText((await reconnected.adapter.readDocument(secondDocumentId)).paragraphs).includes('Second draft'))throw Error('Navigation did not persist previous draft');
-         if(document.getElementById('databaseEditorBanner')||!document.getElementById('databaseSaveActions'))throw Error('Database save actions misplaced');
-         const promote=document.getElementById('promoteDraftBtn');
+         if(document.getElementById('databaseEditorBanner')||document.getElementById('databaseSaveActions'))throw Error('Database save actions misplaced');
+         parent.__testStage='const promote=document.getElementById';const promote=document.getElementById('promoteDraftBtn');
          if(promote.disabled)throw Error('Existing draft promotion button is disabled');
          promote.click();
          for(let attempt=0;attempt<100&&isDraftActive();attempt++)await new Promise(r=>setTimeout(r,25));
@@ -382,32 +453,31 @@ ${functions}
          if(!isChapterEditDraftActive())throw Error('Chapter unlock did not create recovery');
          const recoveryId=activeEditorDocument().id;
          document.getElementById('editor').textContent='Recovery autosave text';
-         await saveCurrentProject();await LmDatabaseEditor.sync();
+         parent.__testStage='await saveCurrentProject();await LmDatabaseEditor.sync();';await saveCurrentProject();await LmDatabaseEditor.sync();
          if(!LmParagraphModel.toText((await reconnected.adapter.readDocument(secondDocumentId)).paragraphs).includes('Second draft'))throw Error('Autosave overwrote saved chapter');
          await unlockChapterEditing();await unlockChapterEditing();
          if(!document.getElementById('chapter-edit-recovery-modal').classList.contains('is-visible'))throw Error('Recovery review dialog missing');
          await useChapterEditRecovery();
          if(!getCleanEditorText().includes('Recovery autosave'))throw Error('Recovery was not resumed');
-         await manualSave();await LmDatabaseEditor.sync();
+         parent.__testStage='await manualSave();await LmDatabaseEditor.sync();';await manualSave();await LmDatabaseEditor.sync();
          if(isChapterEditUnlocked)throw Error('Manual chapter save did not lock editor');
          if(!LmParagraphModel.toText((await reconnected.adapter.readDocument(secondDocumentId)).paragraphs).includes('Recovery autosave'))throw Error('Manual chapter commit failed');
          try{await reconnected.adapter.readDocument(recoveryId);throw Error('Committed recovery still active')}catch(e){if(e.status!==410)throw e}
          await unlockChapterEditing();
-         document.getElementById('editor').textContent='Discard this recovery';await saveCurrentProject();await LmDatabaseEditor.sync();
+         document.getElementById('editor').textContent='Discard this recovery';parent.__testStage='await saveCurrentProject();await LmDatabaseEditor.sync();';await saveCurrentProject();await LmDatabaseEditor.sync();
          await unlockChapterEditing();await unlockChapterEditing();await discardChapterEditRecovery();await LmDatabaseEditor.sync();
          if(!LmParagraphModel.toText((await reconnected.adapter.readDocument(secondDocumentId)).paragraphs).includes('Recovery autosave'))throw Error('Discard changed canonical chapter');
-         await unlockChapterEditing();document.getElementById('editor').textContent='Local conflict text';await saveCurrentProject();await LmDatabaseEditor.sync();
+         await unlockChapterEditing();document.getElementById('editor').textContent='Local conflict text';parent.__testStage='await saveCurrentProject();await LmDatabaseEditor.sync();';await saveCurrentProject();await LmDatabaseEditor.sync();
          const sourceBody=await reconnected.adapter.readDocument(secondDocumentId);
          await reconnected.adapter.apply(target.projectId,{protocolVersion:1,operationId:crypto.randomUUID(),operations:[{type:'document.patch',id:secondDocumentId,baseRevision:sourceBody.revision,deletedIds:[],upserts:[{...sourceBody.paragraphs[0],orderKey:sourceBody.paragraphs[0].orderKey,text:'Other device chapter',separator:''}]}]});
          await manualSave();try{await LmDatabaseEditor.sync();}catch{}
          if(!LmDatabaseEditor.label().includes('conflict'))throw Error('Chapter conflict status was not shown');
-         const conflictMenu=document.getElementById('databaseSaveActions');conflictMenu.open=true;
-         const conflictButton=conflictMenu.querySelector('[data-database-action="conflict"]');
-         if(conflictButton.hidden)throw Error('Conflict control missing from Save menu');
-         conflictButton.click();
+         const conflictIcon=document.querySelector('.linked-editor-cloud');
+         if(!conflictIcon||conflictIcon.getAttribute('role')!=='button')throw Error('Cloud conflict action missing');
+         conflictIcon.click();
          let choice;
          for(let attempt=0;attempt<100&&!choice;attempt++){choice=[...document.querySelectorAll('button')].find(button=>button.textContent==='Keep my text as new drafts');if(!choice)await new Promise(r=>setTimeout(r,25));}
-         if(!choice)throw Error('Conflict choice dialog missing');choice.click();for(let attempt=0;attempt<120&&conflictButton.disabled;attempt++)await new Promise(r=>setTimeout(r,25));await LmDatabaseEditor.sync();
+         if(!choice)throw Error('Conflict choice dialog missing');choice.click();for(let attempt=0;attempt<120&&LmDatabaseEditor.current().error;attempt++)await new Promise(r=>setTimeout(r,25));await LmDatabaseEditor.sync();
          if(!isDraftActive()||!getCleanEditorText().includes('Local conflict'))throw Error('Conflict did not preserve local text as draft');
          if(!LmParagraphModel.toText((await reconnected.adapter.readDocument(secondDocumentId)).paragraphs).includes('Other device'))throw Error('Conflict resolution overwrote server chapter');
          toggleCategoryInputPanel(document.querySelector('[onclick="toggleCategoryInputPanel(this)"]'));
@@ -455,13 +525,16 @@ ${functions}
          if(!LmDatabaseEditor.metadataUnsaved())throw Error('Failed metadata not protected');
          try{LmDatabaseEditor.leave();throw Error('Unsafe project close allowed')}catch(error){if(!error.message.includes('Metadata'))throw error}
          try{await LmEditorWorkingCopy.assertCacheResetSafe();throw Error('Unsafe metadata cache reset allowed')}catch(error){if(!error.message.includes('Metadata'))throw error}
-         const retryMenu=document.getElementById('databaseSaveActions');retryMenu.open=true;
-         const retryButton=retryMenu.querySelector('[data-database-action="retry"]');
-         if(retryButton.hidden||retryMenu.querySelector('[data-database-action="backup"]').hidden)throw Error('Retry or backup control missing');
+         document.querySelector('.linked-editor-cloud').click();
+         let retryButton;
+         for(let i=0;i<100&&!retryButton;i++){
+           retryButton=[...document.querySelectorAll('button')].find(node=>node.textContent==='Retry sync');
+           if(!retryButton)await new Promise(r=>setTimeout(r,20));
+         }
+         if(!retryButton)throw Error('Cloud retry action missing');
          retryButton.click();
-         for(let attempt=0;attempt<100&&retryButton.disabled;attempt++)await new Promise(r=>setTimeout(r,25));
+         for(let i=0;i<100&&LmDatabaseEditor.metadataUnsaved();i++)await new Promise(r=>setTimeout(r,20));
          await LmDatabaseEditor.sync();
-         if(!retryButton.hidden)throw Error('Retry remains visible after recovery');
          if(LmDatabaseEditor.metadataUnsaved())throw Error('Successful metadata retry remained blocked');
          if(!(await reconnected.adapter.manifest(target.projectId)).metadata.some(row=>row.kind==='note'&&row.payload.id==='retry-note'))throw Error('Retry note not durable');
          const lazyProjectId=crypto.randomUUID(),lazyDraftId=crypto.randomUUID(),lazyChapterId=crypto.randomUUID();
@@ -479,12 +552,9 @@ ${functions}
          await new Promise(r=>setTimeout(r,1400));
          if(lazyReads!==1||chapterDrafts[0]._contentLoadState!=='loaded'||chapters[0]._contentLoadState!=='unloaded')throw Error('Lazy open downloaded adjacent chapter or mislabelled placeholders');
          if(chapters[0]._wordCount!==4)throw Error('Unloaded chapter word count missing');
-         openAdvancedEditorSettings();
+         await openAdvancedEditorSettings();
          const advanced=document.getElementById('advancedEditorSettingsModal');
          LmDatabaseEditor.renderStorageControls?.();
-         const reset=advanced.querySelector('[onclick^="resetAdvancedEditorSetting("]');
-         if(!reset||reset.disabled)throw Error('Advanced Settings reset is blocked');
-         reset.click();
          const size=advanced.querySelector('[data-advanced-runtime-key="globalFontSize"]');
          size.value='22';size.dispatchEvent(new Event('input',{bubbles:true}));
          const saveAdvanced=advanced.querySelector('[data-advanced-settings-footer] .is-primary');
@@ -560,7 +630,9 @@ ${functions}
          if(!mergeManifest.documents.find(d=>d.id===lazyDraftId).deleted||!mergeManifest.documents.find(d=>d.id===bigId).deleted||mergeManifest.documents.find(d=>d.id===copyMergeId).deleted)throw Error('Merge source deletion/preserved copy incorrect');
          const refreshId=activeEditorDocument().id,refreshText=getCleanEditorText(),refreshMetadata=mergeManifest.documents.find(d=>d.id===refreshId);
          await reconnected.adapter.apply(lazyProjectId,{protocolVersion:1,operationId:crypto.randomUUID(),operations:[{type:'document.patch',id:refreshId,baseRevision:refreshMetadata.revision,title:'Other device title',upserts:[],deletedIds:[]}]});
-         const syncMenu=document.getElementById('databaseSaveActions');syncMenu.open=true;syncMenu.querySelector('[data-database-action="sync"]').click();
+         document.querySelector('.linked-editor-cloud').click();
+         for(let i=0;i<100&&!([...document.querySelectorAll('button')].find(n=>n.textContent==='Retry sync'));i++)await new Promise(r=>setTimeout(r,20));
+         [...document.querySelectorAll('button')].find(n=>n.textContent==='Retry sync').click();
          for(let attempt=0;attempt<100&&activeEditorDocument().title!=='Other device title';attempt++)await new Promise(r=>setTimeout(r,50));
          if(activeEditorDocument().title!=='Other device title'||getCleanEditorText()!==refreshText)throw Error('Sync did not refresh remote metadata while preserving selected text');
 
@@ -593,12 +665,232 @@ ${functions}
          await LmDatabaseEditor.sync();
          const converted=(await reconnected.adapter.manifest(lazyProjectId)).documents.find(doc=>doc.id===lazyChapterId);
          if(converted?.kind!=='draft'||activeEditorDocument()?.id!==lazyChapterId)throw Error('Saved chapter did not become active draft');
+         const linkedFolder=await (await navigator.storage.getDirectory()).getDirectoryHandle('navigation-linked-fixture',{create:true});
+         const linkedIO=LmLocalFolderAdapter.create(linkedFolder);
+         await linkedIO.writeJson('Chapters_info.json',{title:'Linked navigation fixture',type:'novel',language:'en',chapters:[],parts:[]});
+         await linkedIO.writeJson('Story_Drafts.json',{drafts:[{id:'navigation-draft',title:'Draft',contentPath:'Drafts/one.txt'}]});
+         await linkedIO.writeText('Drafts/one.txt','Local original text');
+         const linkedEngine=LmFolderSync.create(linkedFolder,reconnected);
+         const linkedResult=await linkedEngine.sync({linkNew:true});
+         await LmDatabasePanel.rememberLibraryFolder(linkedFolder,linkedResult.projectId,reconnected);
+         const navigationLease=await LmProjectSession.acquire(reconnected,linkedResult.projectId);
+         const navigationDoc=(await reconnected.adapter.manifest(linkedResult.projectId)).documents.find(doc=>doc.kind==='draft');
+         await reconnected.adapter.updateDocument(linkedResult.projectId,navigationDoc.id,navigationDoc.revision,{title:'Remote renamed'});
+         await navigationLease.release();
+         await showMyFolderLibrary();
+         const navigationLibrary=document.getElementById('myFolderLibrary');
+         const navigationButton=[...navigationLibrary.querySelectorAll('.story-library-story-btn')].find(node=>node.textContent.includes('Linked navigation fixture'));
+         if(!navigationButton)throw Error('Linked navigation project missing');
+         if(navigationButton.dataset.projectSource!=='synced'||!navigationButton.textContent.includes('Cloud Linked'))throw Error('Saved linked state must appear before the project has been opened');
+         const readHandle=readStoredDirectoryHandle;
+         const picker=window.showDirectoryPicker;
+         const staleKey='lekhak-linked-folder:'+JSON.stringify([reconnected.profile.instanceId,reconnected.profile.userId])+':'+linkedResult.projectId;
+         window.readStoredDirectoryHandle=async key=>key===staleKey?{queryPermission:()=>new Promise(()=>{})}:readHandle(key);
+         window.showDirectoryPicker=async()=>linkedFolder;
+         navigationButton.click();
+         let reconnect;
+         for(let i=0;i<250&&!reconnect;i++){
+           reconnect=document.querySelector('dialog[aria-label="Reconnect linked folder"][open]');
+           if(!reconnect)await new Promise(r=>setTimeout(r,25));
+         }
+         if(!reconnect)throw Error('Stale folder handle did not offer reconnect');
+         const gateRect=reconnect.getBoundingClientRect();
+         if(Math.abs(gateRect.x+gateRect.width/2-innerWidth/2)>4||Math.abs(gateRect.y+gateRect.height/2-innerHeight/2)>4)throw Error('Folder access panel is not centered');
+         if(!reconnect.querySelector('[aria-label="Close folder access"]')||![...reconnect.querySelectorAll('button')].some(node=>node.textContent==='Make Cloud Only'))throw Error('Folder access actions are incomplete');
+         if([...reconnect.querySelectorAll('button')].some(node=>node.textContent==='Cancel'))throw Error('Folder access must use the close icon');
+         [...reconnect.querySelectorAll('button')].find(node=>node.textContent==='Reconnect Folder').click();
+
+         let navigationReview;
+         for(let i=0;i<200&&!navigationReview;i++){
+           navigationReview=[...document.querySelectorAll('.linked-review-dialog[open]')].find(node=>node.textContent.includes('Review project changes'));
+           if(!navigationReview)await new Promise(r=>setTimeout(r,25));
+         }
+         if(!navigationReview)throw Error('Library click did not open linked review: '+navigationLibrary.querySelector('[role="alert"]').textContent);
+         [...navigationReview.querySelectorAll('button')].find(node=>node.textContent==='Cancel').click();
+         for(let i=0;i<100&&!navigationButton.querySelector('.library-project-open-status')?.textContent.includes('cancelled');i++)await new Promise(r=>setTimeout(r,20));
+         if(!navigationButton.querySelector('.library-project-open-status')?.textContent.includes('cancelled'))throw Error('Review cancellation did not return to the project row');
+         window.readStoredDirectoryHandle=readHandle;window.showDirectoryPicker=picker;
+         const persistHandle=saveStoredDirectoryHandle;
+         window.saveStoredDirectoryHandle=async(value,key)=>{
+           if(Array.isArray(value)&&value.some(entry=>entry.handle))throw Error('Failed to write blobs (Error)');
+           return persistHandle(value,key);
+         };
+         navigationButton.click();
+         navigationReview=null;
+         for(let i=0;i<200&&!navigationReview;i++){
+           navigationReview=[...document.querySelectorAll('.linked-review-dialog[open]')].find(node=>node.textContent.includes('Review project changes'));
+           if(!navigationReview)await new Promise(r=>setTimeout(r,25));
+         }
+         if(!navigationReview)throw Error('Retry did not open linked review');
+         for(const select of navigationReview.querySelectorAll('select')){
+           if([...select.options].some(option=>option.value==='cloud')){select.value='cloud';select.dispatchEvent(new Event('change',{bubbles:true}));}
+         }
+         [...navigationReview.querySelectorAll('button')].find(node=>node.textContent==='Apply choices & open').click();
+         for(let i=0;i<300&&(LmDatabaseEditor.active()||isProjectDataLoading);i++)await new Promise(r=>setTimeout(r,25));
+         if(LmDatabaseEditor.active()||!projectDirectoryHandle||!await projectDirectoryHandle.isSameEntry(linkedFolder))
+           throw Error('Linked project did not open the local folder editor: '+navigationReview.querySelector('[role="alert"]').textContent);
+         if(new URLSearchParams(location.search).has('databaseProject'))throw Error('Linked editor retained the cloud-only route');
+         if(LmProjectRepository.sessions.current()?.mode!=='hybrid')throw Error('Linked editor storage binding is not hybrid');
+         const libraryMetadata=await readStoredDirectoryHandle('opened-project-history-metadata-v2');
+         if(libraryMetadata?.version!==2||libraryMetadata.projects.some(entry=>'handle' in entry))throw Error('Library metadata still contains native handles');
+         if(document.getElementById('miniFloatingReminder')?.textContent.includes('library entry could not be saved'))throw Error('Native handle serialization still blocked project history');
+         window.saveStoredDirectoryHandle=persistHandle;
+         await switchDraft(0);
+         document.getElementById('editor').textContent='Saved in local folder and cloud';
+         document.getElementById('editor').dispatchEvent(new InputEvent('input',{bubbles:true}));
+         await manualSave();
+         if(await linkedIO.readText('Drafts/one.txt')!=='Saved in local folder and cloud')throw Error('Linked manual save missed local file');
+         window.dispatchEvent(new CustomEvent('lm-local-save-status',{detail:'saved'}));
+         let bothSaved=false;
+         for(let i=0;i<150&&!bothSaved;i++){
+           bothSaved=LmParagraphModel.toText((await reconnected.adapter.readDocument(navigationDoc.id)).paragraphs)==='Saved in local folder and cloud';
+           if(!bothSaved)await new Promise(r=>setTimeout(r,100));
+         }
+         if(!bothSaved)throw Error('Linked manual save did not reach cloud: '+document.querySelector('.linked-editor-cloud')?.title);
+         await showMyFolderLibrary();
+         const linkedRow=[...document.querySelectorAll('#myFolderLibrary .story-library-story-btn')].find(node=>node.textContent.includes('Linked navigation fixture'));
+         if(!linkedRow||linkedRow.dataset.projectSource!=='synced')throw Error('Reconnected local project is not shown as Cloud Linked in My Library');
+         document.getElementById('myFolderLibrary').close();
+         if(new URLSearchParams(location.search).get('linkedProject')!==linkedResult.projectId)throw Error('Linked route lost project identity');
+         const savedWorkspaceReader=readWorkspaceHandle;
+         window.readWorkspaceHandle=()=>new Promise(()=>{});
+         await init();
+         window.readWorkspaceHandle=savedWorkspaceReader;
+         if(LmDatabaseEditor.active()||LmProjectRepository.sessions.current()?.mode!=='hybrid'||getCleanEditorText()!=='Saved in local folder and cloud')
+           throw Error('Linked startup did not restore selected saved data '+JSON.stringify({cloud:LmDatabaseEditor.active(),binding:LmProjectRepository.sessions.current()?.mode,text:getCleanEditorText(),gate:document.getElementById('projectGateBody')?.textContent,reminder:document.getElementById('miniFloatingReminder')?.textContent}));
+         await linkedEngine.close();
+         LmLinkedReview.abortOpen(projectDirectoryHandle);LmFolderSync.releaseLocalEditor();
+
+         parent.__linkedReloadURL=location.href;
          parent.__databaseScreenshotRequested='database-editor';
          for(let attempt=0;attempt<50&&parent.__databaseScreenshotRequested;attempt++)await new Promise(r=>setTimeout(r,50));
          LmDatabaseEditor.leave();
        })()\`);
+       const restoredPage=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
+       frame.src=window.__linkedReloadURL;
+       await restoredPage;
+       let startupReady=false;
+       for(let i=0;i<400&&!startupReady;i++){
+         startupReady=frame.contentWindow.LmProjectRepository?.sessions.current()?.mode==='hybrid'&&frame.contentDocument.getElementById('editor')?.textContent==='Saved in local folder and cloud';
+         if(!startupReady)await new Promise(r=>setTimeout(r,25));
+       }
+       if(!startupReady)throw Error('Full-page linked startup did not restore saved data: '+frame.contentDocument.getElementById('projectGateBody')?.textContent+' / '+frame.contentDocument.getElementById('miniFloatingReminder')?.textContent);
+       await frame.contentWindow.eval(\`(async()=>{
+         const routeBefore=location.href;
+         const connectionBefore=await LmDatabaseProfiles.resume(new URLSearchParams(location.search).get('linkedProfile'));
+         const localChoiceBefore=sessionStorage.getItem('lm_local_workspace_only');
+         let pickerCalled=false;const originalPicker=window.showDirectoryPicker;
+         window.showDirectoryPicker=async()=>{pickerCalled=true;throw Error('Workspace picker must not open inside editor');};
+         showProjectGate('Missing Trash/draft_01.txt');
+         const failure=document.getElementById('editorProjectLoadFailure');
+         if(!failure?.open||document.getElementById('project-gate')?.classList.contains('is-visible'))throw Error('Editor load error opened the Home workspace chooser');
+         if(failure.textContent.includes('Choose Folder'))throw Error('Editor recovery has a workspace picker action');
+         await selectLocalProjectFolder();
+         if(pickerCalled||location.href!==routeBefore||sessionStorage.getItem('lm_local_workspace_only')!==localChoiceBefore)throw Error('Editor workspace action changed the cloud session');
+         const connectionAfter=await LmDatabaseProfiles.resume(connectionBefore.profile.id);
+         if(!connectionAfter||connectionAfter.profile.userId!==connectionBefore.profile.userId)throw Error('Editor recovery logged out the account');
+         document.getElementById('editorProjectLoadFailure').close();window.showDirectoryPicker=originalPicker;
+         const another=await (await navigator.storage.getDirectory()).getDirectoryHandle('unlinked-startup-fixture',{create:true});
+         const io=LmLocalFolderAdapter.create(another);
+         await io.writeJson('Chapters_info.json',{title:'Other local project',type:'story',language:'en',chapters:[],parts:[]});
+         await io.writeJson('Story_Drafts.json',{drafts:[{id:'local-only-draft',title:'Local draft',contentPath:'Drafts/local.txt'}]});
+         await io.writeText('Drafts/local.txt','Another project text');
+         setLocalProjectSession(true);
+         await loadLocalProject(another,false,{typeFolderName:'@external-other'});
+         if(new URLSearchParams(location.search).has('linkedProject')||new URLSearchParams(location.search).has('databaseProject'))throw Error('Previous cloud identity remained on another local project');
+         if(LmProjectRepository.sessions.current()?.mode!=='local')throw Error('Other local project kept the hybrid storage binding');
+         const beforeCancel=location.href;
+         const accountLocalScope='@external-'+crypto.randomUUID();
+         const chooseLocal=async choice=>{
+           const task=openProjectFromLibrary(async()=>({handle:another,typeFolderName:accountLocalScope,askCloudUpload:true,accountConnection:connectionAfter}),{throwErrors:true});
+           let prompt;
+           for(let i=0;i<200&&!prompt;i++){prompt=[...document.querySelectorAll('.lm-app-panel')].find(node=>node.textContent.includes('Upload this project to Cloud?'));if(!prompt)await new Promise(r=>setTimeout(r,20));}
+           if(!prompt)throw Error('Local project choice panel did not open');
+           [...prompt.querySelectorAll('button')].find(node=>node.textContent===choice).click();await task;
+         };
+         await chooseLocal('Cancel');
+         if(location.href!==beforeCancel||projectDirectoryHandle!==another||!await LmDatabaseProfiles.resume(connectionAfter.profile.id))throw Error('Cancelling a local open changed the project or account');
+         await chooseLocal('Open locally');
+         const localRoute=new URLSearchParams(location.search);
+         if(!localRoute.get('localProject')||localRoute.get('localProfile')!==connectionAfter.profile.id)throw Error('Local selection did not preserve its exact folder and cloud account in navigation');
+         if(!readAccountRecentProjects(connectionAfter).some(item=>item.folderName===another.name&&item.source==='local'))throw Error('Local folder did not enter the signed-in account Recent list');
+         const beforeRecent=readAccountRecentProjects(connectionAfter).find(item=>item.folderName===another.name);
+         await openProjectFromLibrary(async()=>({handle:another,typeFolderName:'@external-'+crypto.randomUUID(),askCloudUpload:true,accountConnection:connectionAfter}),{throwErrors:true});
+         const afterRecent=readAccountRecentProjects(connectionAfter).filter(item=>item.folderName===another.name);
+         if(afterRecent.length!==1||afterRecent[0].id!==beforeRecent.id)throw Error('Reopening an existing account folder added a duplicate Recent path');
+         if([...document.querySelectorAll('.lm-app-panel')].some(node=>node.textContent.includes('Upload this project to Cloud?')))throw Error('Known recent folder asked for upload instead of opening directly');
+         parent.__accountLocalReloadURL=location.href;
+       })()\`);
+       const localReload=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
+       frame.src=window.__accountLocalReloadURL;await localReload;
+       let localReady=false;
+       for(let i=0;i<300&&!localReady;i++){
+         localReady=frame.contentDocument.getElementById('editor')?.textContent==='Another project text'&&frame.contentWindow.LmProjectRepository?.sessions.current()?.mode==='local';
+         if(!localReady)await new Promise(r=>setTimeout(r,25));
+       }
+       if(!localReady)throw Error('Explicit local startup restored the wrong project or failed: '+frame.contentDocument.getElementById('editorProjectLoadFailure')?.textContent);
+       const restoredAccount=await frame.contentWindow.LmDatabaseProfiles.resume(new URL(window.__accountLocalReloadURL).searchParams.get('localProfile'));
+       if(!restoredAccount)throw Error('Local startup lost the signed-in account');
+       await frame.contentWindow.eval(\`(async()=>{
+         const connection=await LmDatabaseProfiles.resume(new URLSearchParams(location.search).get('localProfile'));
+         const handle=await (await navigator.storage.getDirectory()).getDirectoryHandle('new-upload-account-fixture',{create:true}),typeFolderName='@external-'+crypto.randomUUID();
+         const uploadIo=LmLocalFolderAdapter.create(handle);
+         await uploadIo.writeJson('Chapters_info.json',{title:'New upload account fixture',type:'story',language:'en',chapters:[],parts:[]});
+         await uploadIo.writeJson('Story_Drafts.json',{drafts:[{id:'upload-draft',title:'Local draft',contentPath:'Drafts/local.txt'}]});
+         await uploadIo.writeText('Drafts/local.txt','Another project text');
+         const task=openProjectFromLibrary(async()=>({handle,typeFolderName,askCloudUpload:true,accountConnection:connection}),{throwErrors:true});
+         let prompt;
+         for(let i=0;i<200&&!prompt;i++){prompt=[...document.querySelectorAll('.lm-app-panel')].find(node=>node.textContent.includes('Upload this project to Cloud?'));if(!prompt)await new Promise(r=>setTimeout(r,20));}
+         if(!prompt)throw Error('Upload choice did not appear for signed-in local editor');
+         [...prompt.querySelectorAll('button')].find(node=>node.textContent==='Upload to Cloud').click();
+         await task;
+         if(!await LmDatabaseProfiles.resume(connection.profile.id)||LmProjectRepository.sessions.current()?.mode!=='hybrid')throw Error('Upload lost the account or failed to activate the uploaded local folder');
+         if(!await projectDirectoryHandle.isSameEntry(handle)||document.getElementById('editor').textContent!=='Another project text')throw Error('Upload switched to the old local project: '+projectDirectoryHandle?.name+' / '+document.getElementById('editor').textContent);
+       })()\`);
+       results.push('PASS local open / cancel / account-specific Recent / exact selected folder across full-page startup');
+       results.push('PASS Upload to Cloud from signed-in local editor / same folder and text / account retained');
+       await frame.contentWindow.eval(\`(async()=>{
+         const storage=await navigator.storage.getDirectory();
+         const root=await storage.getDirectoryHandle('guest-library-context-fixture',{create:true});
+         const novels=await root.getDirectoryHandle('Novels',{create:true});
+         for(const name of ['Guest story A','Guest story B']){
+           const folder=await novels.getDirectoryHandle(name,{create:true});
+           await LmLocalFolderAdapter.create(folder).writeJson('Chapters_info.json',{title:name,type:'novel',language:'en',chapters:[],parts:[]});
+         }
+         const external=await storage.getDirectoryHandle('guest-external-recent-fixture',{create:true});
+         const io=LmLocalFolderAdapter.create(external);
+         await io.writeJson('Chapters_info.json',{title:'Guest external recent',type:'story',language:'en',chapters:[],parts:[]});
+         await io.writeJson('Story_Drafts.json',{drafts:[{id:'guest-draft',title:'Guest draft',contentPath:'Drafts/guest.txt'}]});
+         await io.writeText('Drafts/guest.txt','Guest external story text');
+         await saveWorkspaceHandle(root);workspaceDirectoryHandle=root;
+         await LmLocalFolderAdapter.create(root).writeJson('Local_Project_Library.json',{version:1,projects:[]});
+         setLocalProjectSession(true);await loadLocalProject(external,true,{typeFolderName:'@external-guest-recent',localOnly:true});
+         await finishProjectLibraryOpen({id:'guest-recent',handle:external,typeFolderName:'@external-guest-recent'},{title:'Guest external recent',type:'story'});
+         parent.__guestLibraryReloadURL=location.href;
+         LmLinkedReview.abortOpen(projectDirectoryHandle);LmFolderSync.releaseLocalEditor();
+       })()\`);
+       const guestReload=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
+       frame.src=window.__guestLibraryReloadURL;await guestReload;
+       let guestReady=false;
+       for(let i=0;i<300&&!guestReady;i++){
+         guestReady=frame.contentDocument.getElementById('editor')?.textContent==='Guest external story text';
+         if(!guestReady)await new Promise(r=>setTimeout(r,25));
+       }
+       if(!guestReady)throw Error('Guest external project did not restore');
+       await frame.contentWindow.eval(\`(async()=>{
+         if(workspaceDirectoryHandle?.name!=='guest-library-context-fixture')throw Error('Guest library context was not restored');
+         await showMyFolderLibrary();
+         const library=document.getElementById('myFolderLibrary');
+         if(!library.textContent.includes('Guest story A')||!library.textContent.includes('Guest story B'))throw Error('Nested guest workspace projects missing from My Library');
+         if(library.querySelector('[data-library-transfer="upload"],[data-library-transfer="cloud-info"]'))throw Error('Guest library contains cloud action buttons');
+         library.close();await renderRecentProjectsList();
+         if(!document.getElementById('storyLibraryList').textContent.includes('Guest external recent'))throw Error('External guest project missing from editor Recent');
+       })()\`);
+       results.push('PASS guest external startup / restored workspace / nested My Library projects / external editor Recent');
+       results.push('PASS full-page linked startup / restored selected text and hybrid storage');
+       results.push('PASS linked folder reconnect / review / local editor mode / save to local file and cloud');
        results.push('PASS Text Import trigger / raw draft / advanced chapter and remainder');
-       results.push('PASS Sync button refresh / other-device title / selected text preservation');
+       results.push('PASS Cloud icon refresh / other-device title / selected text preservation');
        results.push('PASS Database merge panel / Copy & Merge / source preservation / atomic Merge');
        results.push('PASS Database dictionary bulk action / 1501-paragraph staged save / editor reopen');
        results.push('PASS on-demand chapter loading / no adjacent folder reads / offline unavailable guard / cached offline navigation');
@@ -619,15 +911,35 @@ ${functions}
        await io.writeJson('NewsDesk_Articles.json',{articles:[{id:'fixture-news-article',headline:'Local headline',bodyHTML:'<p><b>News body</b></p>'}]});
        const sync=LmFolderSync.create(handle,conn);
        const result=await sync.sync({linkNew:true});
-       await LmNewsDatabaseEditor.open(conn,result.projectId);
+       let offline=false;
+       const adapter=LmRemoteAdapter.create({baseUrl:base,token:'browser-synthetic-token',fetchImpl:(...args)=>offline?Promise.reject(Error('Offline fixture')):fetch(...args)});
+       await LmNewsDatabaseEditor.open({...conn,adapter},result.projectId);
        if(document.getElementById('newsHeadline').value!=='Local headline')throw Error('News project did not open imported article');
        document.getElementById('newsHeadline').value='Server headline';
-       await saveNewsArticle(true);await sync.sync();
+       await saveNewsArticle(true);
+       offline=true;
+       document.getElementById('newsHeadline').value='Offline news';
+       await saveNewsArticle(true);
+       if(!document.getElementById('newsSaveStatus').textContent.includes('Saved on device'))throw Error('News offline status lost durable-save result');
+       offline=false;window.dispatchEvent(new Event('online'));
+       let uploaded=false;
+       for(let i=0;i<100&&!uploaded;i++){
+         const current=await conn.adapter.manifest(result.projectId);
+         uploaded=current.metadata.some(row=>row.kind==='news-article'&&row.payload.headline==='Offline news');
+         if(!uploaded)await new Promise(r=>setTimeout(r,25));
+       }
+       if(!uploaded)throw Error('News did not retry after reconnect');
+       await LmNewsDatabaseEditor.leave();
+       setLocalProjectSession(false);
+       const panel=LmLinkedReviewPanel;
+       window.LmLinkedReviewPanel={...panel,open:(review,apply)=>apply({choices:Object.fromEntries(review.rows.map(row=>[row.key,'cloud']))})};
+       await LmLinkedReview.synchronize(sync.reviewContext,{interactive:true});
+       window.LmLinkedReviewPanel=panel;
        const rows=(await io.readJson('NewsDesk_Articles.json')).articles;
-       if(rows[0].headline!=='Server headline'||!rows[0].bodyHTML.includes('<b>News body</b>'))throw Error('News edit did not sync to folder');
+       if(rows[0].headline!=='Offline news'||!rows[0].bodyHTML.includes('<b>News body</b>'))throw Error('News edit did not sync to folder');
        await LmNewsDatabaseEditor.leave();
      })()\`);
-     results.push('PASS News folder migration / same editor / article save and download');
+     results.push('PASS News folder migration / same editor / durable offline save / reconnect retry / article download');
    }
    frame.remove();
  }

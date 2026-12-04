@@ -27,10 +27,11 @@
   }
 
   function scopeFromControls() {
+    const stored=storedScope();
     return normalizedScope({
-      mode: document.getElementById('renderSnapshotScopeMode')?.value,
-      days: document.getElementById('renderSnapshotDays')?.value,
-      chapters: document.getElementById('renderSnapshotChapters')?.value
+      mode: document.getElementById('renderSnapshotScopeMode')?.value ?? stored.mode,
+      days: document.getElementById('renderSnapshotDays')?.value ?? stored.days,
+      chapters: document.getElementById('renderSnapshotChapters')?.value ?? stored.chapters
     });
   }
 
@@ -52,6 +53,7 @@
     const scope = storedScope();
     return `<section class="advanced-developer-settings-section" data-advanced-developer-section="${categoryIndex}" ${isActive ? '' : 'hidden'}>
       <div class="advanced-developer-settings-copy"><h4>Initial Rendering Snapshot Builder</h4><p>Build panel-specific files inside Initial_Rendering. Scope applies to Facts Snapshot and Naming Deep Scan; All Document Naming Snapshots always processes every document, while Left Panel always keeps the complete chapter and draft structure.</p></div>
+      ${window.LmNamingScanPolicy?.html()||''}
       <div class="advanced-runtime-settings-list render-snapshot-scope-list">
         <div class="advanced-runtime-setting-row"><span><strong>Snapshot scope</strong><p>Choose every document, documents changed within a day window, or the latest chapters in global chapter order.</p></span><select id="renderSnapshotScopeMode" onchange="LmRenderingSnapshotTools.saveScopeFromControls()"><option value="all" ${scope.mode === 'all' ? 'selected' : ''}>All documents</option><option value="recent-days" ${scope.mode === 'recent-days' ? 'selected' : ''}>Recent days</option><option value="recent-chapters" ${scope.mode === 'recent-chapters' ? 'selected' : ''}>Last N chapters</option></select></div>
         <div class="advanced-runtime-setting-row" data-render-snapshot-condition="recent-days" ${scope.mode === 'recent-days' ? '' : 'hidden'}><span><strong>Recent day window</strong><p>Use Naming documents whose source changed, and facts created or updated, within this many days.</p></span><label class="render-snapshot-number"><input id="renderSnapshotDays" type="number" min="1" max="3650" step="1" value="${scope.days}" onchange="LmRenderingSnapshotTools.saveScopeFromControls()"><em>days</em></label></div>
@@ -86,9 +88,13 @@
   }
 
   async function run(kind, button) {
-    if (!projectDirectoryHandle) {
+    if (!projectDirectoryHandle && !window.LmDatabaseEditor?.active()) {
       setStatus('Open a project before building snapshots.', 'error');
       showMiniReminder('पहले कोई project खोलें।');
+      return;
+    }
+    if(window.LmDatabaseEditor?.active()&&!['naming','naming-snapshots'].includes(kind)){
+      setStatus('Local rendering files are available in folder mode. Cloud panels use database rendering summaries.', 'error');
       return;
     }
     const scope = saveScopeFromControls();
