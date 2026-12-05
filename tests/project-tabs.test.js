@@ -15,6 +15,36 @@ function setup(snapshot){
  return {host,root,events,frames,page};
 }
 const handle=name=>({name,isSameEntry:async other=>name===other.name});
+
+test('local file projects use the normal project editor and reuse their folder tab',async()=>{
+ const f=setup(),folder=handle('Local File Project');
+ await f.host.openLocalFile(f.root,{handle:folder,typeFolderName:'Novels',fileId:'file-one'});
+ assert.equal(f.frames.length,1);assert.doesNotMatch(f.frames[0].src,/local-file-editor/);
+ await f.host.openLocalFile(f.root,{handle:folder,typeFolderName:'Novels',fileId:'file-two'});assert.equal(f.frames.length,1);
+ assert.equal(f.host.snapshot().records[0].page,f.root.LmProjectTabPage);
+});
+
+test('reload prioritizes the selected tab and falls back to Local File Project if its data is missing',async()=>{
+ const f=setup({base:'/home.html',active:'missing',tabs:[{id:'base',title:'Home',url:'/home.html',home:true},{id:'other',title:'Other project',url:'/story-novel-project-editor.html?localProject=other'},{id:'files',title:'Local File Project',url:'/story-novel-project-editor.html?localProject=files'},{id:'missing',title:'Missing project',url:'/story-novel-project-editor.html?localProject=missing'}]});
+ const create=f.root.document.createElement;
+ f.root.document.createElement=()=>{const frame=create();frame.contentWindow.LmProjectTabPage.ready=async()=>{if(frame.src.includes('localProject=missing'))throw new Error('Project unavailable');};return frame;};
+ await f.host.restore();const state=f.host.snapshot();
+ assert.match(f.frames[0].src,/localProject=missing/);assert.match(f.frames[1].src,/localProject=files/);
+ assert.equal(state.records.find(row=>row.id===state.active).title,'Local File Project');
+ assert.equal(state.records.some(row=>row.title==='Missing project'),false);
+});
+
+test('failure to load the base editor still restores an available local-file tab',async()=>{
+ const f=setup({base:'/home.html',active:'base',tabs:[{id:'base',title:'Unavailable base',url:'/home.html'},{id:'files',title:'Local File Project',url:'/story-novel-project-editor.html?localProject=files'}]});
+ await f.host.restore({baseFailed:true});const state=f.host.snapshot();
+ assert.equal(state.records.length,1);assert.equal(state.records[0].title,'Local File Project');assert.equal(state.active,state.records[0].id);
+});
+
+test('an unavailable cloud account does not prevent the local-file fallback from restoring',async()=>{
+ const f=setup({base:'/home.html',active:'cloud',tabs:[{id:'base',title:'Home',url:'/home.html',home:true},{id:'cloud',title:'Cloud project',url:'/story-novel-project-editor.html?databaseProject=p',cloudKey:JSON.stringify(['server','user','profile','p'])},{id:'files',title:'Local File Project',url:'/story-novel-project-editor.html?localProject=files'}]});
+ f.root.LmDatabaseProfiles={resume:async()=>{throw new Error('Offline');}};
+ await f.host.restore();const state=f.host.snapshot();assert.equal(state.records.find(row=>row.id===state.active).title,'Local File Project');
+});
 test('tabs contain only open pages, and separate editors remain live when switching',async()=>{
  const f=setup(),original=f.root.LmProjectTabPage;
  assert.equal(f.host.snapshot().records.length,1);f.host.update(f.root,{title:'Original'});

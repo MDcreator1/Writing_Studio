@@ -259,6 +259,10 @@ async function switchDraft(index) {
   if (window.LmDatabaseEditor?.active()) return window.LmDatabaseEditor.navigate('draft', index).catch(error => showMiniReminder(error.message));
   ensureChapters();
   if (index < 0 || index >= chapterDrafts.length || (isDraftActive() && index === curDraft)) return;
+  if(window.LmDocumentOpening?.active())return;
+  const opening=window.LmDocumentOpening?.begin(chapterDrafts[index]?.title);
+  try {
+  if(opening)await window.LmDocumentOpening.paint();
   const navigationStartedAt = performance.now();
   if (!(await ensureDraftContentLoaded(index))) {
     showMiniReminder('Draft content load नहीं हुआ; सुरक्षित रूप से switch रोक दिया गया।');
@@ -315,6 +319,7 @@ async function switchDraft(index) {
         : Promise.resolve(),
     releasePreviousSnapshot: () => releaseHiddenSwitchedSnapshot(switchedSnapshot)
     });
+  } finally { await window.LmDocumentOpening?.end(opening); }
 }
 
 function captureNamingPromotionState() {

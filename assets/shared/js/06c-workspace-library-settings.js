@@ -2202,6 +2202,7 @@ async function ensureDraftContentLoaded(draftIndex = curDraft) {
 }
 
 async function ensureActiveDocumentContentLoaded() {
+  if(window.LmLocalFileProject?.active()&&!chapterDrafts.length)return true;
   if (typeof isDraftActive === 'function' && isDraftActive()) {
     return ensureDraftContentLoaded(curDraft);
   } else {

@@ -1526,6 +1526,7 @@ async function setDraftTrashMode(enabled = true) {
 }
 
 function renderDrafts() {
+  if(window.LmLocalFileProject?.render())return;
   const draftBox = document.getElementById('draftBox');
   if (!draftBox) return;
   draftBox.classList.remove('trash-draft-box');

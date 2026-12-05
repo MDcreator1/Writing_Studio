@@ -469,7 +469,7 @@ window.addEventListener('resize', syncAdvancedEditorMobileNavigation, { passive:
 
 function selectAdvancedEditorTopSection(key, options = {}) {
   const sections = LM_EDITOR_ADVANCED_TOP_SECTIONS.filter(section =>
-    (section.key !== 'developer' || advancedEditorAdmin) && (section.key !== 'autoscroll' || typeof editorAutoScrollAvailable !== 'function' || editorAutoScrollAvailable()));
+    (section.key !== 'developer' || advancedEditorAdmin) && (section.key !== 'import-promote' || !window.LmLocalFileProject?.active()) && (section.key !== 'autoscroll' || typeof editorAutoScrollAvailable !== 'function' || editorAutoScrollAvailable()));
   const safeKey = sections.some(section => section.key === key) ? key : sections[0].key;
   activeAdvancedEditorSettingsTopSection = safeKey;
   closeAdvancedEditorSettingInfo();
@@ -673,6 +673,8 @@ function advancedFeatureSection(key, meta, body, countLabel = '', quickPins = []
 function renderAdvancedEditorSettings() {
   const modal = document.getElementById('advancedEditorSettingsModal');
   if (!modal) return;
+  const localFileProject=Boolean(window.LmLocalFileProject?.active());
+  if(localFileProject&&activeAdvancedEditorSettingsTopSection==='import-promote')activeAdvancedEditorSettingsTopSection='global';
   const stored = lmEditorAdvancedStored();
   const baseCategories = [...new Set(LM_EDITOR_ADVANCED_SCHEMA.map(item => item.category))];
   const categories = [...baseCategories, 'Rendering Snapshots', 'Project Cache & Storage', 'Storage & Database'];
@@ -680,7 +682,8 @@ function renderAdvancedEditorSettings() {
 
   const navigation = LM_EDITOR_ADVANCED_TOP_SECTIONS.filter(section=>section.key!=='developer'||advancedEditorAdmin).map(section => {
     const active = section.key === activeAdvancedEditorSettingsTopSection;
-    return `<button type="button" role="tab" data-advanced-settings-nav="${section.key}" class="${active ? 'is-active' : ''}" aria-selected="${active}" tabindex="${active ? '0' : '-1'}" onclick="selectAdvancedEditorTopSection('${section.key}')" onkeydown="handleAdvancedEditorSettingsNavKeydown(event, ${LM_EDITOR_ADVANCED_TOP_SECTIONS.indexOf(section)})"><span class="advanced-editor-settings-nav-icon">${section.icon}</span><span><strong>${section.label}</strong><small>${section.note}</small></span></button>`;
+    const disabled=localFileProject&&section.key==='import-promote';
+    return `<button type="button" role="tab" ${disabled?'disabled aria-disabled="true" title="Unavailable for Local File Project"':''} data-advanced-settings-nav="${section.key}" class="${active ? 'is-active' : ''}" aria-selected="${active}" tabindex="${active ? '0' : '-1'}" onclick="selectAdvancedEditorTopSection('${section.key}')" onkeydown="handleAdvancedEditorSettingsNavKeydown(event, ${LM_EDITOR_ADVANCED_TOP_SECTIONS.indexOf(section)})"><span class="advanced-editor-settings-nav-icon">${section.icon}</span><span><strong>${section.label}</strong><small>${section.note}</small></span></button>`;
   }).join('');
 
   const developerCategoryTabs = categories.map((category, categoryIndex) => {
@@ -829,7 +832,7 @@ function renderAdvancedEditorSettings() {
 
   const smartPasteSyncButton = `<button class="advanced-quick-pin-btn smart-paste-sync-btn" type="button" onclick="syncSmartPasteFromGlobalFormatting()" title="Sync values from Global Text Formatting" aria-label="Sync values from Global Text Formatting"><span class="smart-paste-sync-icon" data-lm-icon="refresh"></span><span>Sync Global Style</span></button>`;
   const importPromoteMeta = LM_EDITOR_ADVANCED_TOP_SECTIONS.find(section => section.key === 'import-promote');
-  const importPromoteBody = window.LmAdvancedImportPromoteSettings?.renderSectionHtml?.()
+  const importPromoteBody = localFileProject ? '<p>Import and Promote are unavailable for Local File Project.</p>' : window.LmAdvancedImportPromoteSettings?.renderSectionHtml?.()
     || '<div class="advanced-word-editing-loading">Loading Advanced Import and Promote settings…</div>';
 
   const sections = [
@@ -1185,7 +1188,7 @@ async function runAdvancedGlobalStyleApply() {
 
 
 async function saveAdvancedEditorSettings() {
-  if (window.LmAdvancedImportPromoteSettings?.validateFromPanel?.() === false) return;
+  if (!window.LmLocalFileProject?.active() && window.LmAdvancedImportPromoteSettings?.validateFromPanel?.() === false) return;
   const next = {};
   for (const item of LM_EDITOR_ADVANCED_SCHEMA) {
     const input = document.querySelector(`[data-advanced-editor-key="${item.key}"]`);
@@ -1266,7 +1269,7 @@ async function saveAdvancedEditorSettings() {
     if (typeof persistProjectManifestSnapshot === 'function') persistProjectManifestSnapshot();
   }
 
-  if (window.LmAdvancedImportPromoteSettings?.saveFromPanel?.() === false) return;
+  if (!window.LmLocalFileProject?.active() && window.LmAdvancedImportPromoteSettings?.saveFromPanel?.() === false) return;
   localStorage.setItem(LM_EDITOR_ADVANCED_SETTINGS_KEY, JSON.stringify(next));
   window.LmProjectData?.scheduleSave();
   document.documentElement.style.setProperty('--editor-padding-bottom', next.editorBottomPadding + '%');

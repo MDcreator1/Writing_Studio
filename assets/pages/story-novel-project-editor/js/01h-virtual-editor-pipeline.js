@@ -1223,6 +1223,7 @@ function scheduleAdjacentEditorDocumentPrefetch(kind, index, sequence = editorDo
 }
 
 function scheduleEditorDocumentPostRender(sequence, documentItem, tasks = {}) {
+  const namingLoading=window.LmDocumentOpening?.namingFor(sequence);
   requestAnimationFrame(() => {
     // Establish history before input is accepted, then yield a paint before
     // analysis, Naming hydration and cache writes consume the main thread.
@@ -1242,13 +1243,14 @@ function scheduleEditorDocumentPostRender(sequence, documentItem, tasks = {}) {
       Promise.resolve(shouldRefreshNaming ? window.LmInitialRendering?.loadNamingForActiveDocument?.() : null)
         .then(() => {
           if (sequence !== editorDocumentLoadSequence) return;
-          if (typeof renderActiveWorkspaceSidePanel === 'function') renderActiveWorkspaceSidePanel();
+          if (typeof renderActiveWorkspaceSidePanel === 'function') return renderActiveWorkspaceSidePanel();
           else {
             renderTags();
             renderNotes();
           }
         })
-        .catch(error => console.warn('Active naming render refresh failed:', error));
+        .catch(error => console.warn('Active naming render refresh failed:', error))
+        .finally(()=>window.LmDocumentOpening?.namingReady(namingLoading,sequence));
       updateChapterStatus();
       saveEditorNavigationToStorage();
       scheduleAdjacentEditorDocumentPrefetch(isDraftActive() ? 'draft' : 'chapter', isDraftActive() ? curDraft : curChap, sequence);
@@ -1274,6 +1276,10 @@ async function switchChap(index) {
   if (window.LmDatabaseEditor?.active()) return window.LmDatabaseEditor.navigate('chapter', index).catch(error => showMiniReminder(error.message));
   ensureChapters();
   if (index < 0 || index >= chapters.length || (!isDraftActive() && index === curChap)) return;
+  if(window.LmDocumentOpening?.active())return;
+  const opening=window.LmDocumentOpening?.begin(chapters[index]?.title);
+  try {
+  if(opening)await window.LmDocumentOpening.paint();
   const navigationStartedAt = performance.now();
   if (!(await ensureChapterContentLoaded(index))) {
     showMiniReminder('Chapter content load नहीं हुआ; सुरक्षित रूप से switch रोक दिया गया।');
@@ -1332,6 +1338,7 @@ async function switchChap(index) {
         : Promise.resolve(),
     releasePreviousSnapshot: () => releaseHiddenSwitchedSnapshot(switchedSnapshot)
     });
+  } finally { await window.LmDocumentOpening?.end(opening); }
 }
 
 function loadEditor(options = {}) {
@@ -1463,6 +1470,7 @@ async function addChapter() {
 }
 
 async function addDraft() {
+  if(window.LmLocalFileProject?.active())return window.LmLocalFiles.pick(window).catch(error=>{if(error.name!=='AbortError')showMiniReminder(error.message);});
   if (window.LmDatabaseEditor?.active()) return window.LmDatabaseEditor.addDraft();
   if (!hasActiveStory()) return;
   showAppLoader(text().creatingChapter);

@@ -1,0 +1,43 @@
+html[data-editor-startup] #appLoader { display:none!important; }
+html[data-editor-startup] :is(#chapter-panel,#editor-info-panel,#editor-wrap,#note-panel) > :not(.editor-startup-skeleton) { visibility:hidden; }
+html[data-editor-startup] :is(#chapter-panel,#editor-info-panel,#editor-wrap,#note-panel).startup-ready > :not(.editor-startup-skeleton) { visibility:visible; }
+.startup-pending { position:relative; }
+.startup-pending > :not(.editor-startup-skeleton) { visibility:hidden!important;pointer-events:none!important; }
+.editor-startup-skeleton { position:absolute;inset:0;z-index:35;overflow:hidden;pointer-events:none;color:var(--muted); }
+.startup-shimmer { display:block;height:11px;border-radius:6px;background:linear-gradient(105deg,var(--accent-light) 15%,var(--surface-raised) 42%,var(--accent-light) 68%);background-size:240% 100%;animation:editor-startup-shine 1.5s ease-in-out infinite; }
+.startup-sidebar { background:var(--lm-chapter-panel-shell-bg,var(--sidebar));padding:12px; }
+.startup-project-info { padding:14px;border:1px solid var(--border);border-radius:var(--radius-xl);background:var(--surface-raised);margin-bottom:16px; }
+.startup-project-info i { margin:9px 0; }
+.startup-heading { width:65%;height:15px; }
+.startup-short { width:45%!important; }
+.startup-long { width:85%!important; }
+.startup-open-button { width:100%;height:35px;margin-bottom:16px; }
+.startup-draft-group { padding:12px 8px;border:1px solid var(--border);border-radius:var(--radius-xl);background:var(--surface); }
+.startup-chapter-row { display:flex;gap:10px;align-items:center;min-height:62px;padding:10px;margin-top:8px;border:1px solid var(--lm-chapter-panel-card-border);border-radius:var(--radius-xl);background:var(--lm-master-glass-bg-card); }
+.startup-chapter-row span { flex:1; }
+.startup-file-icon { width:23px;height:28px; }
+.startup-row-title { width:80%;margin-bottom:9px; }
+.startup-row-count { width:40%;height:8px; }
+.startup-header { display:flex;align-items:center;justify-content:space-between;gap:20px;padding:12px 105px 12px 18px;background:var(--lm-bg-info-soft); }
+.startup-header-title { width:35%; }
+.startup-header-title i { width:100%;height:20px; }
+.startup-stats { display:flex;gap:16px;width:42%; }
+.startup-stats i { flex:1; }
+.startup-editor { display:flex;justify-content:center;padding:14px 0;background:var(--paper); }
+.startup-paper { width:95%;padding:54px 60px;border:1px solid var(--border);border-radius:var(--radius-xl);background:var(--surface);box-shadow:var(--editor-shadow); }
+.startup-line { margin-bottom:24px;width:96%;height:12px; }
+.startup-line:nth-child(4) { margin-top:46px; }
+.startup-right { padding:14px 12px;background:var(--sidebar); }
+.startup-right-tabs { display:flex;gap:6px;padding-bottom:16px; }
+.startup-right-tabs i { flex:1;height:34px; }
+.startup-naming-intro { border:1px solid var(--border);border-radius:var(--radius-lg);padding:12px;margin-bottom:18px;background:var(--surface-raised); }
+.startup-naming-intro i { margin-bottom:12px; }
+.startup-category { border:1px solid var(--border);border-radius:var(--radius-lg);padding:12px;margin-bottom:12px;background:var(--surface); }
+.startup-category-title { width:70%;height:15px;margin-bottom:15px; }
+.startup-category > div { display:flex;gap:8px; }
+.startup-name { width:44%;height:32px;border-radius:var(--radius-pill); }
+.project-tab-item.is-restoring .project-tab-label { color:transparent;position:relative;min-width:100px; }
+.project-tab-item.is-restoring .project-tab-label::after { content:'';position:absolute;inset:3px 0;border-radius:5px;background:linear-gradient(105deg,var(--accent-light),var(--surface-raised),var(--accent-light));background-size:240% 100%;animation:editor-startup-shine 1.5s ease-in-out infinite; }
+@keyframes editor-startup-shine { from { background-position:200% 0; } to { background-position:-40% 0; } }
+@media(max-width:940px) { .startup-paper { padding:28px 22px; }.startup-header { padding-right:90px; }.startup-stats { width:40%;gap:6px; } }
+@media(prefers-reduced-motion:reduce) { .startup-shimmer,.project-tab-item.is-restoring .project-tab-label::after { animation:none; } }

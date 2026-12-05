@@ -734,6 +734,8 @@ function syncSidebarForDraftNavigation() {
 }
 
 function renderChapters() {
+  if(window.LmLocalFileProject?.render()) { syncWorkspaceTopbarState(); return; }
+  delete document.body.dataset.localFileProject;
   syncWorkspaceTopbarState();
   const chapterList = document.getElementById('chapter-list');
   const storySummary = document.getElementById('story-summary');

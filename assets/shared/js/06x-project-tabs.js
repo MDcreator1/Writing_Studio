@@ -44,6 +44,8 @@
     if(typeof hasActiveStory==='function'&&hasActiveStory()&&typeof projectDirectoryHandle!=='undefined'&&projectDirectoryHandle)await saveCurrentProject();
   }
   async function refresh(){
+    const homePage=typeof isHomePage==='function'&&isHomePage();
+    if(!homePage&&(window.lmProjectTabsSkipBaseRestore||!window.lmProjectTabStartup?.ready||(typeof hasActiveStory==='function'&&!hasActiveStory())))return;
     const own=++version,query=new URLSearchParams(location.search);
     const remote=query.get('databaseProject')||query.get('linkedProject');
     const connection=await recentProjectsConnection();if(own!==version)return;
@@ -51,7 +53,7 @@
     const title=typeof projectManifest!=='undefined'?projectManifest?.title:null;
     const home=typeof isHomePage==='function'&&isHomePage();
     const entry=connection?readAccountRecentProjects(connection).find(row=>(remote&&(row.cloudId||row.id)===remote)||query.get('localProject')===row.id):null;
-    host.update(window,{home,url:location.pathname+location.search,title:home?'New tab':title||entry?.title||document.getElementById('storySummaryTitle')?.textContent||'Project',handle,
+    host.update(window,{home,restoring:false,url:location.pathname+location.search,title:home?'New tab':title||entry?.title||document.getElementById('storySummaryTitle')?.textContent||'Project',handle,
       cloudKey:remote&&connection?JSON.stringify([connection.profile.instanceId,connection.profile.userId,connection.profile.id,remote]):null});
   }
   window.LmProjectTabPage={prepareClose,refresh,
@@ -87,17 +89,25 @@
   };
   function render(records,active){
     const focused=document.activeElement?.dataset.projectTab,fragment=document.createDocumentFragment();
+    let pending=false;
     for(const record of records){
+      if(record.failed)continue;
+      if(record.restoring||record.booting){pending=true;continue;}
       const item=document.createElement('div');item.className='project-tab-item';item.classList.toggle('is-active',record.id===active);
+      item.classList.toggle('is-restoring',Boolean(record.restoring||record.booting));
       const button=document.createElement('button');button.type='button';button.className='recent-project-tab';
       button.dataset.projectTab=record.id;button.title=record.title;
       const label=document.createElement('span');label.className='project-tab-label';label.textContent=record.title;button.append(label);
       if(record.id===active)button.setAttribute('aria-current','page');
-      button.disabled=record.booting;
+      button.disabled=Boolean(record.booting||record.restoring);
       if(record.booting||record.closing)button.setAttribute('aria-busy','true');button.onclick=()=>host.activate(record.id);
       const close=document.createElement('button');close.type='button';close.className='project-tab-close';close.textContent='×';
       close.title='Close '+record.title;close.setAttribute('aria-label',close.title);close.disabled=record.booting||record.closing;
       close.onclick=()=>host.close(record.id);item.append(button,close);fragment.append(item);
+    }
+    if(pending){
+      const indicator=document.createElement('span');indicator.className='project-tabs-loading';indicator.setAttribute('role','status');indicator.setAttribute('aria-label','Loading projects');
+      fragment.append(indicator);
     }
     tabs.replaceChildren(fragment);
     if(focused)tabs.querySelector(`[data-project-tab="${focused}"]`)?.focus({preventScroll:true});
@@ -118,7 +128,8 @@
       const folder=document.createElement('button');folder.type='button';folder.textContent='Open Project Folder';folder.className='story-library-action';
       folder.onclick=()=>void pickExternalWorkspaceProject();
       const file=document.createElement('button');file.type='button';file.textContent='Open Local File';file.className='story-library-action';
-      file.disabled=true;file.title='Coming soon';footer.append(folder,file);panel.append(footer);
+      file.onclick=()=>void window.LmLocalFiles.pick(window).catch(error=>{if(error.name!=='AbortError')window.showMiniReminder?.(error.message);});
+      footer.append(folder,file);panel.append(footer);
     }
     const position=()=>{
       const rect=plus.getBoundingClientRect(),width=Math.min(300,innerWidth-16);
@@ -152,7 +163,7 @@
   window.addEventListener('storage',window.requestProjectTabsRefresh);window.addEventListener('pageshow',window.requestProjectTabsRefresh);
   window.addEventListener('lm-project-tab-activated',()=>{void window.LmProjectSession?.renewAll?.();});
   window.addEventListener('pagehide',()=>host.detach(window));window.requestProjectTabsRefresh();
-  if(!embedded)void window.LmProjectTabPage.ready().then(async()=>{await refresh();await host.restore();}).catch(error=>console.warn('Project tabs restore:',error));
+  if(!embedded)void window.LmProjectTabPage.ready().then(async()=>{await refresh();await host.restore();}).catch(async error=>{console.warn('Project tabs restore:',error);await host.restore({baseFailed:true});});
   document.addEventListener('click',event=>{
     if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.defaultPrevented)return;
     const link=event.target.closest('a.brand-home-link');

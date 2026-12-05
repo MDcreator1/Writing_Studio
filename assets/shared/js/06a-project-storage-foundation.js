@@ -513,6 +513,8 @@ function setActiveProjectFolder(handle) {
 }
 
 async function getProjectFileHandle(path, options = {}) {
+  if(window.LmLocalFileProject?.active()&&String(path).startsWith(window.LmLocalFileProject.prefix))return window.LmLocalFileProject.resolveFile(path);
+  if(window.LmLocalFileProject?.active()&&/^(Chapters|Drafts)\//.test(String(path)))throw new Error('Local File Project stores original-file references instead of chapter or draft copies.');
   if (window.LmProjectRepository && projectDirectoryHandle) {
     const normalizedPath = splitProjectPath(path).join('/');
     return window.LmProjectRepository.forFolder(projectDirectoryHandle).getFileHandle(normalizedPath, options);
@@ -531,6 +533,7 @@ async function getProjectFileHandle(path, options = {}) {
 }
 
 async function getProjectDirectoryHandle(path, options = {}) {
+  if(window.LmLocalFileProject?.active()&&/^(Chapters|Drafts)(\/|$)/.test(String(path)))throw new Error('This project uses original local files, not chapter or draft folders.');
   if (window.LmProjectRepository && projectDirectoryHandle) {
     const normalizedPath = splitProjectPath(path).join('/');
     return window.LmProjectRepository.forFolder(projectDirectoryHandle).getDirectoryHandle(normalizedPath, options);
@@ -547,11 +550,13 @@ async function getProjectDirectoryHandle(path, options = {}) {
 }
 
 async function readFileText(fileHandle) {
+  if(window.LmLocalFileProject?.isReference(fileHandle))return window.LmLocalFileProject.readReference(fileHandle);
   if (window.LmLocalFolderAdapter) return window.LmLocalFolderAdapter.readHandleText(fileHandle);
   return (await fileHandle.getFile()).text();
 }
 
 async function writeFileText(fileHandle, value) {
+  if(window.LmLocalFileProject?.isReference(fileHandle))return window.LmLocalFileProject.writeReference(fileHandle,value);
   if (window.LmLocalFolderAdapter) return window.LmLocalFolderAdapter.writeHandleText(fileHandle, value);
   const writable = await fileHandle.createWritable();
   await writable.write(value);
@@ -1475,6 +1480,11 @@ async function loadLocalProject(handle, shouldStoreHandle = true, options = {}) 
     isChapterEditUnlocked = false;
   }
   projectDirectoryHandle = handle;
+  await window.LmLocalFileProject?.prepare(handle);
+  if(window.LmLocalFileProject?.active()){
+    chapterTrashDrafts=[];
+    chapterEditDrafts=normalizeChapterEditDrafts([]);
+  }
   await window.LmNamingFileSafety?.recoverPromotion?.(handle);
   setActiveProjectTypeFolderName(nextTypeFolderName);
   window.LmWorkspaceSectionLoader?.reset?.();
@@ -1531,6 +1541,7 @@ async function loadLocalProject(handle, shouldStoreHandle = true, options = {}) 
     isChapterEditUnlocked = false;
     syncSidebarWithRestoredEditorTarget();
   }
+  await window.LmLocalFileProject?.requestedSelection();
   ensureChapters();
   chapterSidebarData?.renderProjectData?.();
 

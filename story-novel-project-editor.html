@@ -2,6 +2,8 @@
 <html lang="en">
 
 <head>
+  <script>document.documentElement.dataset.editorStartup="loading";</script>
+  <link rel="stylesheet" href="assets/shared/css/editor-startup-skeleton.css?v=20261205-startup">
   <meta charset="UTF-8">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
@@ -31,7 +33,11 @@
   <link rel="stylesheet" href="assets/pages/story-novel-project-editor/css/09-mobile-settings.css?v=20261102-local-prep">
   <link rel="stylesheet" href="assets/shared/css/cloud-login.css?v=20261129-recent-loading">
   <link rel="stylesheet" href="assets/shared/css/linked-review.css?v=20261122-review">
-  <link rel="stylesheet" href="assets/shared/css/project-tabs.css?v=20261205-live-tabs">
+  <link rel="stylesheet" href="assets/shared/css/project-tabs.css?v=20261205-tab-placeholder">
+  <link rel="stylesheet" href="assets/shared/css/local-file-project.css?v=20261205-removal-progress">
+  <link rel="stylesheet" href="assets/shared/css/document-opening.css?v=20261205-moving-shine">
+  <link rel="stylesheet" href="assets/shared/css/overflow-labels.css?v=20261205-labels">
+  <link rel="stylesheet" href="assets/shared/css/document-naming-opening.css?v=20261205-category-structure">
 </head>
 
 <body data-page="workspace">
@@ -1313,6 +1319,8 @@
     </div>
   </div>
 
+  <script src="assets/shared/js/06ac-document-opening.js?v=20261205-category-structure"></script>
+  <script src="assets/shared/js/06ab-editor-startup-skeleton.js?v=20261205-startup"></script>
   <script src="assets/shared/js/00-icon-registry.js?v=20261121-project-transfers"></script>
   <script src="assets/shared/js/01-shortcut-tooltips.js?v=20260608-file-renames"></script>
   <script src="assets/shared/js/02-floating-panel-focus-return.js?v=20260608-file-renames"></script>
@@ -1321,7 +1329,7 @@
   <script src="assets/shared/js/04b-editor-document-state.js?v=20260903-document-safety"></script>
   <script src="assets/shared/js/05-floating-panel-positions.js?v=20260610-ai-connection-floating"></script>
   <script src="assets/shared/js/05aa-advanced-import-promote-settings.js?v=20261121-project-data"></script>
-  <script src="assets/shared/js/05a-editor-advanced-config.js?v=20261121-project-data"></script>
+  <script src="assets/shared/js/05a-editor-advanced-config.js?v=20261205-local-file-settings"></script>
   <script src="assets/shared/js/05b-advanced-word-editing.js?v=20261110-staged-merge-2"></script>
     <script src="assets/shared/js/06e-storage-contracts.js?v=20261102-storage"></script>
     <script src="assets/shared/js/06f-local-folder-adapter.js?v=20261102-storage"></script>
@@ -1341,11 +1349,11 @@
   <script src="assets/shared/js/06v-linked-review.js?v=20261129-local-only"></script>
   <script src="assets/shared/js/06w-linked-review-panel.js?v=20261122-review"></script>
   <script src="assets/shared/js/06p-database-panel.js?v=20261129-local-only"></script>
-    <script src="assets/shared/js/06a-project-storage-foundation.js?v=20261129-library-session"></script>
+    <script src="assets/shared/js/06a-project-storage-foundation.js?v=20261205-file-project"></script>
     <script src="assets/shared/js/06aa-naming-file-safety.js?v=20261018-promotion-progress"></script>
   <script src="assets/shared/js/06b-workspace-restore-autosave.js?v=20261129-local-only"></script>
   <script src="assets/shared/js/06ca-library-transfers.js?v=20261121-panel-close"></script>
-  <script src="assets/shared/js/06c-workspace-library-settings.js?v=20261129-recent-loading"></script>
+  <script src="assets/shared/js/06c-workspace-library-settings.js?v=20261205-file-project"></script>
   <script src="assets/shared/js/06d-editor-paste-settings.js?v=20261121-project-data"></script>
   <script
     src="assets/pages/story-novel-project-editor/js/00-hindi-unicode-input.js?v=20260619-large-input-defer"></script>
@@ -1358,13 +1366,13 @@
   <script src="assets/pages/story-novel-project-editor/js/01a-editor-foundation-history.js?v=20261113-editor-controls"></script>
   <script src="assets/pages/story-novel-project-editor/js/01b-history-auto-scroll.js?v=20260903-js-module-split"></script>
   <script src="assets/pages/story-novel-project-editor/js/01c-auto-scroll-find.js?v=20260903-js-module-split"></script>
-  <script src="assets/pages/story-novel-project-editor/js/01d-editor-init-chapters.js?v=20261111-save-controls"></script>
+  <script src="assets/pages/story-novel-project-editor/js/01d-editor-init-chapters.js?v=20261205-startup"></script>
   <script src="assets/pages/story-novel-project-editor/js/01e-chapter-parts.js?v=20260903-js-module-split"></script>
-  <script src="assets/pages/story-novel-project-editor/js/01f-drafts-management.js?v=20261121-project-data"></script>
-  <script src="assets/pages/story-novel-project-editor/js/01g-trash-drafts-virtualization.js?v=20261102-local-prep"></script>
-  <script src="assets/pages/story-novel-project-editor/js/01h-virtual-editor-pipeline.js?v=20261112-render-stats"></script>
+  <script src="assets/pages/story-novel-project-editor/js/01f-drafts-management.js?v=20261205-file-project"></script>
+  <script src="assets/pages/story-novel-project-editor/js/01g-trash-drafts-virtualization.js?v=20261205-file-project"></script>
+  <script src="assets/pages/story-novel-project-editor/js/01h-virtual-editor-pipeline.js?v=20261205-naming-loading"></script>
   <script src="assets/pages/story-novel-project-editor/js/01ia-draft-operation-progress.js?v=20261128-no-help-paragraph"></script>
-  <script src="assets/pages/story-novel-project-editor/js/01i-draft-promote-smart-clipboard.js?v=20261121-project-data"></script>
+  <script src="assets/pages/story-novel-project-editor/js/01i-draft-promote-smart-clipboard.js?v=20261205-document-opening"></script>
   <script
     src="assets/pages/story-novel-project-editor/js/02a-find-replace-core.js?v=20261102-local-prep"></script>
   <script src="assets/pages/story-novel-project-editor/js/02b-editor-formatting-ai.js?v=20261102-local-prep"></script>
@@ -1396,8 +1404,11 @@
   <script src="assets/pages/story-novel-project-editor/js/05a-advanced-import-splitting.js?v=20260904-import-remainder-draft"></script>
   <script src="assets/pages/story-novel-project-editor/js/05b-text-import-progress.js?v=20261113-app-panels"></script>
   <script src="assets/pages/story-novel-project-editor/js/06-text-import.js?v=20261112-text-import"></script>
-  <script src="assets/shared/js/06w-project-tab-host.js?v=20261205-live-tabs"></script>
-<script src="assets/shared/js/06x-project-tabs.js?v=20261205-live-tabs"></script>
+  <script src="assets/shared/js/06z-local-files-store.js?v=20261205-file-permission"></script>
+  <script src="assets/shared/js/06za-local-file-project.js?v=20261205-removal-progress"></script>
+  <script src="assets/shared/js/06w-project-tab-host.js?v=20261205-startup"></script>
+<script src="assets/shared/js/06x-project-tabs.js?v=20261205-tab-placeholder"></script>
+  <script src="assets/shared/js/06ad-overflow-labels.js?v=20261205-labels"></script>
 </body>
 
 </html>

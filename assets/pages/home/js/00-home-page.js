@@ -206,6 +206,7 @@ async function initHome() {
     window.LmDatabasePanel?.updateHomeStorage();
   }
   await window.LmLibraryTransfer?.resumeUpload();
+  await window.LmLocalFileProject?.importLegacy();
 }
 
 window.addEventListener('DOMContentLoaded', initHome);

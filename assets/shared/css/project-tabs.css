@@ -438,3 +438,17 @@
 #myFolderLibrary.project-tab-picker .library-project-open-status {
   display: none;
 }
+.project-tabs-loading {
+  display:inline-block;
+  flex:0 0 96px;
+  width:96px;
+  height:12px;
+  align-self:center;
+  margin:0 10px;
+  border-radius:6px;
+  background:linear-gradient(105deg,var(--accent-light),var(--surface-raised),var(--accent-light));
+  background-size:240% 100%;
+  animation:project-tabs-loading-shine 1.5s ease-in-out infinite;
+}
+@keyframes project-tabs-loading-shine { from { background-position:200% 0; } to { background-position:-40% 0; } }
+@media(prefers-reduced-motion:reduce) { .project-tabs-loading { animation:none; } }

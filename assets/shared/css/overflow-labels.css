@@ -1,0 +1,7 @@
+.naming-existing-toggle-row { flex-wrap:nowrap;min-width:0;align-items:center;gap:6px; }
+.naming-chapter-empty.naming-existing-toggle-row > span { flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left; }
+.naming-existing-toggle-row > button { flex:0 0 auto;white-space:nowrap; }
+.naming-chapter-empty.naming-existing-toggle-row { padding:8px 6px; }
+.naming-existing-toggle-row .show-existing-names-btn { padding-inline:5px; }
+.overflow-label-copy { display:inline-block;min-width:100%;white-space:nowrap;vertical-align:top; }
+.is-overflow-reading { text-overflow:clip!important; }

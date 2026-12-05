@@ -19,6 +19,7 @@ async function init() {
     window.lmProjectTabStartup={error:restoreError.message};
     hideAppLoader(true);
     showEditorProjectLoadFailure(restoreError.message,restoreError);
+    window.LmEditorStartup?.failure();
     return;
   }
 
@@ -31,22 +32,35 @@ async function init() {
   if (loadedLocalProject) ensureChapters();
   if (!hasActiveStory()) {
     hideAppLoader(true);
+    if(window.frameElement?.dataset.lmProjectTab||window.LmEditorStartup?.hasSavedProjects()){
+      const message='The saved project is unavailable. Choose an available project from Home.';
+      window.lmProjectTabStartup={error:message};window.LmEditorStartup?.failure();showEditorProjectLoadFailure(message);return;
+    }
     navigateToHomePage();
     return;
   }
   applyLanguage();
   renderChapters();
-  if (typeof renderActiveWorkspaceSidePanel === 'function') renderActiveWorkspaceSidePanel();
+  window.LmEditorStartup?.ready('sidebar');
+  try{
+  if (typeof renderActiveWorkspaceSidePanel === 'function') await renderActiveWorkspaceSidePanel();
   else {
     renderTags();
     renderNotes();
   }
+  window.LmEditorStartup?.ready('right');
   loadEditor();
+  await window.LmEditorStartup?.afterPaint();
+  window.LmEditorStartup?.ready('header');window.LmEditorStartup?.ready('editor');
+  }catch(error){
+    window.lmProjectTabStartup={error:error.message};window.LmEditorStartup?.failure();hideAppLoader(true);showEditorProjectLoadFailure(error.message,error);return;
+  }
   if (!supportsLocalProjectFolders() && !window.LmDatabaseEditor?.active()) showProjectGate(projectGateMessage);
   else hideProjectGate();
   hideAppLoader(true);
 
   window.lmProjectTabStartup={ready:true};
+  window.LmEditorStartup?.complete();
 
   const editor = document.getElementById('editor');
   try {
@@ -970,7 +984,7 @@ function syncDraftPromoteButton() {
   const promoteDraftButton = document.getElementById('promoteDraftBtn');
   if (!promoteDraftButton) return;
 
-  const shouldShow = activeEditorMode === 'draft' &&
+  const shouldShow = !window.LmLocalFileProject?.active() && activeEditorMode === 'draft' &&
     curDraft >= 0 &&
     Array.isArray(chapterDrafts) &&
     Boolean(chapterDrafts[curDraft]);
