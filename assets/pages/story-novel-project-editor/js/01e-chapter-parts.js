@@ -1335,12 +1335,12 @@ function renderFocusChapterContextPanel(panel, context = focusChapterContextData
     const partMeta = focusChapterContextCountLabel(context.chapters.length, copy.chapters);
     panel.innerHTML = `
       <div class="part-section is-expanded is-active-part focus-context-section">
-        <div class="part-header focus-context-part-header">
+        <div class="part-header focus-context-part-header" data-part-index="${context.partIndex}">
           <div class="part-tree-main">
             <span class="part-toggle-btn" aria-hidden="true">${lmChevronSpan('down')}</span>
             <div class="part-copy">
               <div class="part-title">${escapeHtml(partTitle)}</div>
-              <div class="part-meta">${partMeta}${context.part?.synopsis ? ' · ' + escapeHtml(context.part.synopsis) : ''}</div>
+              <div class="part-meta"><span class="part-meta-summary">${partMeta}</span></div>
             </div>
           </div>
         </div>

@@ -16,9 +16,45 @@ async function switchTrashDraft(index) {
   updateChapterStatus();
 }
 
+let partHoverPreview=null,partHoverAnchor=null,partHoverCloseTimer=null;
+function hidePartHoverPreview(){
+  clearTimeout(partHoverCloseTimer);partHoverAnchor=null;
+  if(partHoverPreview)partHoverPreview.hidden=true;
+}
+function showPartHoverPreview(header){
+  clearTimeout(partHoverCloseTimer);
+  const index=Number(header.dataset.partIndex),part=projectManifest?.parts?.[index];
+  if(!part||!String(part.synopsis||'').trim()||!document.getElementById('partDetailsPanel')?.hidden){hidePartHoverPreview();return;}
+  if(!partHoverPreview){
+    partHoverPreview=document.createElement('div');partHoverPreview.id='partHoverPreview';partHoverPreview.className='name-detail-popover part-hover-preview';
+    partHoverPreview.setAttribute('role','tooltip');
+    partHoverPreview.addEventListener('pointerenter',()=>clearTimeout(partHoverCloseTimer));
+    partHoverPreview.addEventListener('pointerleave',hidePartHoverPreview);
+    document.body.append(partHoverPreview);
+  }
+  partHoverAnchor=header;partHoverPreview.replaceChildren();
+  const title=document.createElement('h4');title.textContent=part.title||defaultPartTitle(index);
+  const synopsis=document.createElement('p');synopsis.textContent=part.synopsis||'—';
+  partHoverPreview.append(title,synopsis);partHoverPreview.hidden=false;
+  positionFloatingPanel(partHoverPreview,header.querySelector('.part-details-menu-btn')||header);
+}
+document.addEventListener('pointerover',event=>{
+  if(event.pointerType==='touch')return;
+  const header=event.target.closest?.('.part-header[data-part-index]');
+  if(header&&header!==partHoverAnchor)showPartHoverPreview(header);
+});
+document.addEventListener('pointerout',event=>{
+  const header=event.target.closest?.('.part-header[data-part-index]');
+  if(!header||header.contains(event.relatedTarget)||partHoverPreview?.contains(event.relatedTarget))return;
+  partHoverCloseTimer=setTimeout(hidePartHoverPreview,120);
+});
+document.addEventListener('scroll',event=>{if(!partHoverPreview?.contains(event.target))hidePartHoverPreview();},true);
+window.addEventListener('resize',hidePartHoverPreview);
+
 function closePartDetailsPanel() {
   const panel = document.getElementById('partDetailsPanel');
   if (panel) {
+    panel.querySelector('#partDetailsSynopsisInp')?.partResizeObserver?.disconnect();
     panel.hidden = true;
     panel.innerHTML = '';
   }
@@ -27,6 +63,7 @@ function closePartDetailsPanel() {
 }
 
 function openPartDetailsPanel(partIndex, anchor = null) {
+  hidePartHoverPreview();
   const manifest = normalizeProjectManifest(projectManifest || createProjectManifest());
   const panel = document.getElementById('partDetailsPanel');
   if (!panel || !manifest.parts[partIndex]) return;
@@ -57,37 +94,41 @@ function openPartDetailsPanel(partIndex, anchor = null) {
       </div>
     </div>
     <div class="chapter-title-summary part-edit-section" id="partTitleSummary">
-      <span class="part-details-kicker">${escapeHtml(copy.partTitleLabel)}</span>
       <div class="chapter-title-display-row">
-        <strong class="chapter-title-display">${escapeHtml(partTitle)}</strong>
+        <span class="part-details-kicker">${escapeHtml(copy.partTitleLabel)}</span>
+        <div class="part-field-content">
+        <strong class="chapter-title-display" tabindex="0">${escapeHtml(partTitle)}</strong>
         <button class="chapter-title-edit-btn" type="button" onclick="beginPartDetailsTitleEdit(${partIndex})"
           title="${escapeHtml(copy.editPart)}" aria-label="${escapeHtml(copy.editPart)}">
           ${lmIcon("detailEdit")}
         </button>
-      </div>
       <input class="chapter-title-editor" type="text" id="partDetailsTitleInp" hidden
         value="${escapeHtml(partTitle)}" data-original-value="${escapeHtml(partTitle)}"
         data-empty-label="${escapeHtml(defaultPartTitle(partIndex))}"
         oninput="markPartDetailsEdited()" onblur="deactivatePartDetailsFieldEdit('partTitleSummary', 'partDetailsTitleInp')"
         onkeydown="handlePartDetailsKey(event, ${partIndex})">
+        </div>
+      </div>
     </div>
     <div class="part-details-grid">
       <div class="part-detail-card"><span>${escapeHtml(copy.partStatus)}</span><strong>${escapeHtml(partStatusLabel(partIndex, partChapters.length))}</strong></div>
       <div class="part-detail-card"><span>${escapeHtml(copy.chapters)}</span><strong>${partChapters.length}</strong></div>
     </div>
     <div class="chapter-title-summary part-edit-section" id="partSynopsisSummary">
-      <span class="part-details-kicker">${escapeHtml(copy.partSummary)}</span>
       <div class="chapter-title-display-row">
-        <strong class="chapter-title-display part-summary-display ${partSynopsis ? '' : 'is-muted'}">${escapeHtml(partSynopsis || '—')}</strong>
+        <span class="part-details-kicker">${escapeHtml(copy.partSummary)}</span>
+        <div class="part-field-content">
+        <strong class="chapter-title-display part-summary-display ${partSynopsis ? '' : 'is-muted'}" tabindex="0">${escapeHtml(partSynopsis || '—')}</strong>
         <button class="chapter-title-edit-btn" type="button" onclick="beginPartDetailsSummaryEdit(${partIndex})"
           title="${escapeHtml(copy.partSummary)}" aria-label="${escapeHtml(copy.partSummary)}">
           ${lmIcon("detailEdit")}
         </button>
-      </div>
       <textarea class="chapter-title-editor part-summary-editor" id="partDetailsSynopsisInp" hidden
         data-original-value="${escapeHtml(partSynopsis)}" data-empty-label="—" data-muted-when-empty="true"
         oninput="markPartDetailsEdited()" onblur="deactivatePartDetailsFieldEdit('partSynopsisSummary', 'partDetailsSynopsisInp')"
         onkeydown="handlePartDetailsKey(event, ${partIndex})">${escapeHtml(partSynopsis)}</textarea>
+        </div>
+      </div>
     </div>
     <div class="part-details-actions chapter-details-actions">
       ${canDelete ? `<button class="part-delete-btn part-delete-action-btn" data-part-delete-action="true" type="button" onclick="deletePartIfEmpty(${partIndex})">${escapeHtml(copy.partDelete)}</button>` : ''}
@@ -96,7 +137,18 @@ function openPartDetailsPanel(partIndex, anchor = null) {
         onclick="savePartDetailsPanel(${partIndex})">${escapeHtml(copy.partInfoSave)}</button>
     </div>`;
 
+  for(const section of panel.querySelectorAll('.part-edit-section')){
+    const edit=section.querySelector('.chapter-title-edit-btn');
+    if(edit)(section.id==='partTitleSummary'?section.querySelector('.chapter-title-display-row'):section).append(edit);
+  }
+  panel.querySelector('#partSynopsisSummary .part-field-content').tabIndex=0;
   panel.hidden = false;
+  panel.classList.remove('is-roomier');
+  const originalSize={width:panel.offsetWidth,height:panel.offsetHeight};
+  panel.style.setProperty('--part-details-expanded-width',`${originalSize.width*1.5}px`);
+  panel.style.setProperty('--part-details-expanded-height',`${originalSize.height*1.5}px`);
+  panel.classList.add('is-roomier');
+  panel.classList.toggle('has-empty-synopsis',!String(partSynopsis).trim());
   positionFloatingPanel(panel, anchor);
 }
 
@@ -112,6 +164,31 @@ function beginPartDetailsFieldEdit(sectionId, inputId) {
   const section = document.getElementById(sectionId);
   const input = document.getElementById(inputId);
   if (!section || !input) return;
+
+  if(input.tagName==='TEXTAREA'){
+    const height=section.querySelector('.part-field-content')?.clientHeight||92;
+    input.style.boxSizing='border-box';input.style.height=`${height}px`;
+    input.style.minHeight='70px';input.style.flex='0 0 auto';
+    const content=section.querySelector('.part-field-content');
+    const panel=document.getElementById('partDetailsPanel');
+    content.style.height=`${height}px`;
+    section.style.flex='0 0 auto';
+    section.querySelector('.chapter-title-display-row').style.flex='0 0 auto';
+    input.partResizeObserver?.disconnect();
+    if(typeof ResizeObserver==='function'){
+      let previous=height;
+      input.partResizeObserver=new ResizeObserver(()=>{
+        if(input.hidden)return;
+        const next=input.offsetHeight;
+        if(!next||next===previous)return;
+        const panelHeight=panel.offsetHeight;
+        content.style.height=`${next}px`;
+        panel.style.setProperty('--part-details-expanded-height',`${panelHeight+next-previous}px`);
+        previous=next;
+      });
+      input.partResizeObserver.observe(input);
+    }
+  }
 
   section.classList.add('is-editing');
   input.hidden = false;
@@ -130,12 +207,19 @@ function syncDetailSectionDisplay(section, input) {
   const fallbackValue = input.dataset.emptyLabel || input.dataset.originalValue || '';
   display.textContent = nextValue || fallbackValue;
   display.classList.toggle('is-muted', input.dataset.mutedWhenEmpty === 'true' && !nextValue);
+  if(section.id==='partSynopsisSummary')document.getElementById('partDetailsPanel')?.classList.toggle('has-empty-synopsis',!nextValue);
 }
 
 function deactivatePartDetailsFieldEdit(sectionId, inputId) {
   const section = document.getElementById(sectionId);
   const input = document.getElementById(inputId);
   if (!section || !input) return;
+
+  if(input.tagName==='TEXTAREA'&&!input.hidden){
+    const height=input.offsetHeight;
+    if(height)section.querySelector('.part-field-content').style.height=`${height}px`;
+    input.partResizeObserver?.disconnect();
+  }
 
   section.classList.remove('is-editing');
   input.hidden = true;

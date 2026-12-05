@@ -909,14 +909,14 @@ function renderChapters() {
 
     return `
       <div class="part-section ${isExpanded ? 'is-expanded' : 'is-collapsed'} ${isActivePart ? 'is-active-part' : ''} ${selectedInPartCount ? 'has-chapter-selection' : ''}">
-        <div class="part-header">
+        <div class="part-header" data-part-index="${partIndex}">
           <div class="part-tree-main">
             <button class="part-toggle-btn" type="button" onclick="togglePartExpansion(${partIndex})" aria-expanded="${isExpanded}">
               ${lmChevronSpan(isExpanded ? 'down' : 'right')}
             </button>
             <button class="part-copy part-copy-btn" type="button" onclick="togglePartExpansion(${partIndex})" title="Expand / Collapse">
               <div class="part-title">${escapeHtml(part.title || defaultPartTitle(partIndex))}</div>
-              <div class="part-meta"><span class="part-meta-summary">${partChapters.length} ${escapeHtml(copy.chapters)}${part.synopsis ? ' Â· ' + escapeHtml(part.synopsis) : ''}</span><span class="part-edit-draft-count" data-part-edit-draft-count="${partIndex}">0</span></div>
+              <div class="part-meta"><span class="part-meta-summary">${partChapters.length} ${escapeHtml(copy.chapters)}</span><span class="part-edit-draft-count" data-part-edit-draft-count="${partIndex}">0</span></div>
             </button>
           </div>
           ${selectedBoundaryActions}

@@ -1081,7 +1081,7 @@
   width: min(300px, calc(100vw - 24px));
   max-height: calc(100vh - 24px);
   overflow: auto;
-  padding: 5px 14px;
+  padding: 10px 10px;
   border: 1px solid var(--lm-border-cloud-panel-color);
   border-radius: var(--radius-2xl);
   background-color: var(--surface-raised);
@@ -1547,6 +1547,13 @@ body.focus-mode .naming-entry-panel.is-focus-center-panel.is-panel-dragging .nam
   font-weight: 850;
 }
 
+.part-hover-preview {
+  position: fixed; width: min(340px,calc(100vw - 16px)); max-height: calc(100dvh - 16px);
+  box-sizing: border-box; z-index: 90; overflow-y: auto; padding: 12px 14px;
+}
+.part-hover-preview[hidden] { display: none; }
+.name-detail-popover.part-hover-preview h4 { margin: 0 0 8px; white-space: normal; overflow-wrap: anywhere; }
+.name-detail-popover.part-hover-preview p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .name-detail-popover h4,
 .naming-entry-head h4,
 .category-panel-head h4 {

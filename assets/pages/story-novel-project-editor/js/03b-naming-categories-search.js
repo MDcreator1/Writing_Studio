@@ -1122,9 +1122,9 @@ function positionFloatingPanel(panel, anchor) {
   panel.style.top = 'var(--floating-panel-fallback-top, 12px)';
 
   requestAnimationFrame(() => {
-    if (!['chapterDetailsPanel', 'factDetailPanel', 'categoryActionPanel'].includes(panel.id) && applySavedFloatingPanelPosition(panel)) return;
+    if (!['chapterDetailsPanel', 'factDetailPanel', 'categoryActionPanel', 'partHoverPreview'].includes(panel.id) && applySavedFloatingPanelPosition(panel)) return;
 
-    const positionConfig = lmFloatingPanelPositionConfig?.(panel, {
+    const positionConfig = lmFloatingPanelPositionConfig?.(panel.id==='partHoverPreview'?document.getElementById('partDetailsPanel'):panel, {
       gap: 15,
       topOffset: 0,
       leftOffset: 0,
@@ -1136,7 +1136,7 @@ function positionFloatingPanel(panel, anchor) {
     const bounds = floatingPanelBounds(panel);
     const panelWidth = Math.min(panelRect.width || 300, window.innerWidth - gap * 2);
     const panelHeight = Math.min(panelRect.height || 220, window.innerHeight - gap * 2);
-    const canOverlayChapterTree = ['partDetailsPanel', 'chapterDetailsPanel'].includes(panel.id);
+    const canOverlayChapterTree = ['partDetailsPanel', 'chapterDetailsPanel', 'partHoverPreview'].includes(panel.id);
     let left = anchorRect
       ? anchorRect.left - panelWidth - gap
       : window.innerWidth - panelWidth - gap;

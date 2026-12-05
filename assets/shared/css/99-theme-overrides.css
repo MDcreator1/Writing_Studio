@@ -388,7 +388,7 @@ body.lm-theme-lagoon,
     /* Sky Blue */
     --accent2: #38e2af;
     /* Water Green */
-    --accent3: #b8fff0;
+    --accent3: #e7fffa;
     /* Aqua Glow */
 
     --accent-light: rgba(89, 221, 255, .40);
@@ -442,7 +442,7 @@ body.lm-theme-lagoon,
      * Sky-blue accent पर dark text ज्यादा साफ
      * और readable दिखाई देगा।
      */
-    --color-on-accent: #90d6eb;
+    --color-on-accent: #dde0ff;
 
     --color-backdrop: rgba(0, 10, 16, .52);
 
