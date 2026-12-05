@@ -331,9 +331,13 @@
     await captured.workspace.discardRecovery(captured.projectId,id);await repaint(captured,sourceId);void sync().catch(()=>{});
   }
   function promoteDraft(index,destination='part'){
+    return promoteDrafts([index],destination);
+  }
+  function promoteDrafts(indexes,destination='part'){
     const captured=current;
-    const targetId=chapterDrafts[index]?.id;
-    if(!captured||!targetId)throw new Error('एक draft चुनें।');
+    const ids=[...new Set(indexes)].sort((a,b)=>a-b).map(index=>chapterDrafts[index]?.id);
+    if(!captured||!ids.length||ids.some(id=>!id))throw new Error('एक draft चुनें।');
+    const targetId=ids.at(-1);
     const task=navigation.then(async()=>{
       if(current!==captured)return;
       const editor=document.getElementById('editor');
@@ -342,11 +346,16 @@
       if(editor)editor.contentEditable='false';
       try{
         await prepareLeave();
-        await captured.workspace.ensureDocument(captured.projectId,targetId);
+        for(let offset=0;offset<ids.length;offset++){
+          await root.LmDraftProgress?.step('Reading selected drafts…',offset,ids.length);
+          await captured.workspace.ensureDocument(captured.projectId,ids[offset]);
+        }
         if(current!==captured)return;
         const state=await captured.workspace.read(captured.projectId);
         const partId=destination==='raw'?null:state.manifest.parts.filter(part=>!part.deleted).at(-1)?.id||null;
-        await captured.workspace.promoteDraft(captured.projectId,targetId,{partId});
+        await root.LmDraftProgress?.step('Saving promoted chapters…');
+        await captured.workspace.promoteDrafts(captured.projectId,ids,{partId});
+        selectedDraftIndexes.clear();lastSelectedDraftIndex=null;
         await repaint(captured,targetId);
         void sync().catch(()=>{});
       }finally{if(editor&&current===captured&&activeEditorDocument()?.id===oldId)editor.contentEditable=editable;}
@@ -734,6 +743,6 @@
     if(type==='drop'&&(event.target.closest?.('#workspaceFolderDropTarget,#homeWorkspaceFolderDropTarget')||root.textImportHasExternalDropPayload?.(event)))return;
     event.preventDefault();event.stopImmediatePropagation();
   },true);
-  root.LmDatabaseEditor=Object.freeze({active,open,restore,openSyncStatus,changeTrash,prepareNavigation,readDocumentText,projectIdentity:()=>current?.projectId||null,save,manualSave,sync,refreshProject,importTextDocuments,addDraft,navigate,transformAllDocuments,mergeDrafts,toggleRecovery,useRecovery,discardRecovery,promoteCurrent,promoteDraft,saveProjectInfo,savePart,deletePart,moveChaptersToDraft,addPart,commitTitle,resolveConflict,exportRecovery,persistNaming,persistAdvancedSettings,persistFacts,persistDictionary,retryMetadata,prepareLeave,stageMetadata,namingSummary:()=>current?.namingSummary||null,dictionaryPayload:()=>current?.dictionaryData||null,metadataBusy:()=>Boolean(current?.metadataInFlight),metadataUnsaved:()=>Boolean(current?.metadataInFlight||current?.metadataFailures?.size||root.lmAdvancedWordEditing?.hasPendingSave()),metadataFlush:()=>current?.metadataQueue||Promise.resolve(),leave,label,remember,
+  root.LmDatabaseEditor=Object.freeze({active,open,restore,openSyncStatus,changeTrash,prepareNavigation,readDocumentText,projectIdentity:()=>current?.projectId||null,save,manualSave,sync,refreshProject,importTextDocuments,addDraft,navigate,transformAllDocuments,mergeDrafts,toggleRecovery,useRecovery,discardRecovery,promoteCurrent,promoteDraft,promoteDrafts,saveProjectInfo,savePart,deletePart,moveChaptersToDraft,addPart,commitTitle,resolveConflict,exportRecovery,persistNaming,persistAdvancedSettings,persistFacts,persistDictionary,retryMetadata,prepareLeave,stageMetadata,namingSummary:()=>current?.namingSummary||null,dictionaryPayload:()=>current?.dictionaryData||null,metadataBusy:()=>Boolean(current?.metadataInFlight),metadataUnsaved:()=>Boolean(current?.metadataInFlight||current?.metadataFailures?.size||root.lmAdvancedWordEditing?.hasPendingSave()),metadataFlush:()=>current?.metadataQueue||Promise.resolve(),leave,label,remember,
     current:()=>current?{profileId:current.profile.id,projectId:current.projectId,pending:current.pending,sessionLost:!!current.sessionLost,offline:!!current.connection.offline,error:current.error}:null});
 })(window);

@@ -1,4 +1,5 @@
 async function init() {
+  if(window.lmProjectTabsSkipBaseRestore){window.lmProjectTabStartup={ready:true};hideAppLoader(true);return;}
   loadFromStorage();
   showAppLoader(text().loadingProject);
   const wantsLocalProject = localStorage.getItem(PROJECT_MODE_KEY) === 'local';
@@ -15,6 +16,7 @@ async function init() {
 
   if (wantsLocalProject && !loadedLocalProject&&!window.LmDatabaseEditor?.active()) clearActiveStoryState();
   if(restoreError){
+    window.lmProjectTabStartup={error:restoreError.message};
     hideAppLoader(true);
     showEditorProjectLoadFailure(restoreError.message,restoreError);
     return;
@@ -43,6 +45,8 @@ async function init() {
   if (!supportsLocalProjectFolders() && !window.LmDatabaseEditor?.active()) showProjectGate(projectGateMessage);
   else hideProjectGate();
   hideAppLoader(true);
+
+  window.lmProjectTabStartup={ready:true};
 
   const editor = document.getElementById('editor');
   try {

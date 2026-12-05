@@ -276,7 +276,10 @@
     }
     async function mergeDrafts(projectId,documentIds,{copy=false}={}){
       const ids=[...new Set(documentIds)];if(ids.length<2||ids.length!==documentIds.length)throw new Error('Select at least two distinct drafts.');
-      for(const id of ids)await ensureDocument(projectId,id);
+      for(let offset=0;offset<ids.length;offset+=4){
+        const outcomes=await Promise.allSettled(ids.slice(offset,offset+4).map(id=>ensureDocument(projectId,id)));
+        const failed=outcomes.find(result=>result.status==='rejected');if(failed)throw failed.reason;
+      }
       let state=await read(projectId);
       const order=items=>items.sort((a,b)=>(a.metadata.settings?.documentOrder||0)-(b.metadata.settings?.documentOrder||0)||a.metadata.id.localeCompare(b.metadata.id));
       const drafts=order(Object.values(state.documents).filter(item=>item.metadata.kind==='draft'&&!item.metadata.deleted));
@@ -290,25 +293,34 @@
       const after=remaining[insertion]?.metadata.settings?.documentOrder;
       let position=after===undefined?before+1024:Math.floor((before+after)/2);
       const rebalance=position<=before||(after!==undefined&&position>=after);
-      if(rebalance){for(const item of remaining)await ensureDocument(projectId,item.metadata.id);state=await read(projectId);position=(insertion+1)*1024;}
+      if(rebalance)position=(insertion+1)*1024;
       const fingerprint=document=>{const {revision,...metadata}=document.metadata;return canonical({metadata,paragraphs:document.paragraphs});};
-      const guarded=rebalance?[...sources,...remaining.map(item=>state.documents[item.metadata.id])]:sources;
+      const guarded=sources;
       const signatures=new Map(guarded.map(item=>[item.metadata.id,fingerprint(item)]));
+      const remainingSettings=new Map(remaining.map(item=>[item.metadata.id,canonical(item.metadata.settings)]));
       const settings={...sources[0].metadata.settings,documentOrder:position,notes:sources.flatMap(item=>item.metadata.settings?.notes||[])};
       const changes=[{id,create:true,kind:'draft',title,text,settings}];
       if(!copy)changes.push(...sources.map(item=>({id:item.metadata.id,deleted:true})));
-      if(rebalance)remaining.forEach((item,index)=>changes.push({id:item.metadata.id,settings:{...state.documents[item.metadata.id].metadata.settings,documentOrder:(index+(index>=insertion?2:1))*1024}}));
+      if(rebalance)remaining.forEach((item,index)=>changes.push({id:item.metadata.id,settingsOnly:true,settings:{...item.metadata.settings,documentOrder:(index+(index>=insertion?2:1))*1024}}));
       await transaction(projectId,changes,{allowOrder:true,sourceRemap:copy?{}:Object.fromEntries(ids.map(sourceId=>[sourceId,id])),checkState:latest=>{
         const latestDrafts=order(Object.values(latest.documents).filter(item=>item.metadata.kind==='draft'&&!item.metadata.deleted));
         if(JSON.stringify(latestDrafts.map(item=>item.metadata.id))!==JSON.stringify(drafts.map(item=>item.metadata.id))||guarded.some(item=>fingerprint(latest.documents[item.metadata.id])!==signatures.get(item.metadata.id)))throw new Error('Drafts changed during merge. No sources were removed.');
+        if(rebalance&&remaining.some(item=>canonical(latest.documents[item.metadata.id]?.metadata.settings)!==remainingSettings.get(item.metadata.id)))throw new Error('Draft settings changed during merge. No sources were removed.');
       }});
       return id;
     }
     async function promoteDraft(projectId,draftId,{partId=null}={}){
-      return transaction(projectId,[{id:draftId,kind:'chapter',partId}],{checkState:state=>{
-        const draft=state.documents[draftId];if(!draft||draft.metadata.kind!=='draft'||draft.metadata.deleted)throw new Error('An active draft is required.');
+      return promoteDrafts(projectId,[draftId],{partId});
+    }
+    async function promoteDrafts(projectId,draftIds,{partId=null}={}){
+      const ids=[...new Set(draftIds)];if(!ids.length)throw new Error('Select at least one draft.');
+      return transaction(projectId,ids.map(id=>({id,kind:'chapter',partId})),{checkState:state=>{
         if(partId&&!state.manifest.parts.some(part=>part.id===partId&&!part.deleted))throw new Error('Part is no longer available.');
-        if(Object.values(state.documents).some(item=>item.metadata.kind==='chapter'&&!item.metadata.deleted&&item.metadata.title.trim().toLocaleLowerCase()===draft.metadata.title.trim().toLocaleLowerCase()))throw new Error('A chapter with this title already exists.');
+        const titles=new Set(Object.values(state.documents).filter(item=>item.metadata.kind==='chapter'&&!item.metadata.deleted).map(item=>item.metadata.title.trim().toLocaleLowerCase()));
+        for(const id of ids){
+          const draft=state.documents[id];if(!draft||draft.metadata.kind!=='draft'||draft.metadata.deleted)throw new Error('An active draft is required.');
+          const title=draft.metadata.title.trim().toLocaleLowerCase();if(titles.has(title))throw new Error('A chapter with this title already exists.');titles.add(title);
+        }
       }});
     }
     async function renameDocument(projectId,documentId,title){
@@ -455,7 +467,7 @@
       flushing.set(projectId,task);
       try{return await task;}finally{flushing.delete(projectId);}
     }
-    return Object.freeze({openProject,ensureDocument,readDocumentForScan,createProject,createDocument,saveDocument,transaction,beginRecovery,commitRecovery,discardRecovery,transformDocuments,mergeDrafts,promoteDraft,renameDocument,putDatasets,resolveConflict,flush,read,
+    return Object.freeze({openProject,ensureDocument,readDocumentForScan,createProject,createDocument,saveDocument,transaction,beginRecovery,commitRecovery,discardRecovery,transformDocuments,mergeDrafts,promoteDraft,promoteDrafts,renameDocument,putDatasets,resolveConflict,flush,read,
       async status(projectId){const state=await read(projectId);return {pending:state?.pendingBatches.length||0,lastError:state?.lastError||null};}});
   }
   root.LmRemoteWorkspace=Object.freeze({create,withOrder});

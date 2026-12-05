@@ -266,7 +266,7 @@
     catch (error) { console.warn('Committed import journal cleanup will retry on open:', error); }
   }
 
-  async function commitPromotion(project, { promotionId, documents, removePaths = [] }) {
+  async function commitPromotion(project, { promotionId, documents, removePaths = [], coalesceSnapshots=false }) {
     if (!project) return true;
     await recoverPromotion(project);
     const paths = [...new Set([...documents.map(item => item.path), PROJECT_NAMING_FILE, PROJECT_DRAFTS_FILE, PROJECT_MANIFEST_FILE])];
@@ -295,7 +295,7 @@
       }
       if (!await writeCurrentProject(project, { skipSnapshotSync: true })) throw new Error('Naming promotion save failed.');
       if (project !== projectDirectoryHandle) throw new Error('Project changed during promotion.');
-      await writeDraftsDataToProject();
+      await writeDraftsDataToProject({skipSnapshotSync:coalesceSnapshots});
       if (project !== projectDirectoryHandle) throw new Error('Project changed during promotion.');
       await writeProjectManifest();
       if (project !== projectDirectoryHandle) throw new Error('Project changed during promotion.');

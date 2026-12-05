@@ -82,17 +82,21 @@ async function confirmDraftMergeWithProgress(copy = false) {
       syncActiveEditorDocumentFromEditor();
       // Persist the document being left, including one outside the selection.
       // A failed write must stop the merge before any source is removed.
-      if (isDraftActive()) await writeCurrentDraftToLocalFile();
+      if (isDraftActive()) await writeCurrentDraftToLocalFile({skipSnapshotSync:true});
       else if (isChapterEditDraftActive()) await writeActiveChapterEditDraftToLocalFile();
       if (request.project !== projectDirectoryHandle) return;
       const indexes = request.sources.map(source => chapterDrafts.findIndex((draft, index) =>
         sourcesIdentifySameDocument(source, createNamingSource(draft, 'draft', index))));
       if (indexes.some(index => index < 0)) throw new Error('Selected drafts changed. Select them again.');
-      let loadedCount = 0;
-      for (const index of indexes) {
-        await window.LmDraftProgress?.step('Reading selected drafts…', loadedCount, indexes.length);
-        if (!(await ensureDraftContentLoaded(index))) throw new Error('Draft content could not be loaded.');
-        loadedCount += 1;
+      // Read a small batch at a time; wait for every reader before propagating
+      // failures so no late read can mutate a restored/replaced project.
+      for (let offset=0;offset<indexes.length;offset+=4) {
+        await window.LmDraftProgress?.step('Reading selected drafts…',offset,indexes.length);
+        const outcomes=await Promise.allSettled(indexes.slice(offset,offset+4).map(index=>ensureDraftContentLoaded(index)));
+        if(request.project!==projectDirectoryHandle)return;
+        const failed=outcomes.find(result=>result.status==='rejected');
+        if(failed)throw failed.reason;
+        if(outcomes.some(result=>!result.value))throw new Error('Draft content could not be loaded.');
       }
       await window.LmInitialRendering?.ensureFullNamingData?.();
       if (request.project !== projectDirectoryHandle) return;
@@ -111,7 +115,8 @@ async function confirmDraftMergeWithProgress(copy = false) {
       await window.LmNamingFileSafety.commitPromotion(projectDirectoryHandle, {
         promotionId: result.merged.id,
         documents: [{ path: result.merged.contentPath, text: result.mergedText }],
-        removePaths: copy ? [] : result.sources.map(draft => draft.contentPath).filter(Boolean)
+        removePaths: copy ? [] : result.sources.map(draft => draft.contentPath).filter(Boolean),
+        coalesceSnapshots:true
       });
       committed = true;
       await window.LmDraftProgress?.step('Updating the editor…');
@@ -220,23 +225,12 @@ async function promoteSelectedDraftsToChaptersWithProgress(destination = 'part')
   }
 
   closeDraftActionsPanel();
-  let promotedCount = 0;
-  for (const selectedDraft of selectedDrafts) {
-    const currentIndex = chapterDrafts.findIndex(draft =>
-      draft.id === selectedDraft.id &&
-      draft.contentPath === selectedDraft.contentPath &&
-      draft.createdAt === selectedDraft.createdAt
-    );
-    if (currentIndex < 0) continue;
-    await window.LmDraftProgress?.step(`Promoting draft ${promotedCount + 1} of ${selectedDrafts.length}…`, promotedCount, selectedDrafts.length);
-    await promoteDraftToChapter(currentIndex, destination);
-    if (chapterDrafts.some(draft => draft.id === selectedDraft.id && draft.contentPath === selectedDraft.contentPath)) break;
-    promotedCount += 1;
-    await window.LmDraftProgress?.step('Chapters saved', promotedCount, selectedDrafts.length);
+  if(window.LmDatabaseEditor?.active()){
+    try{await window.LmDatabaseEditor.promoteDrafts(selectedIndexes,destination);}
+    catch(error){showMiniReminder(error.message);}
+    return;
   }
-  if (promotedCount > 1) {
-    showMiniReminder(text().selectedDraftsPromoted.replace('{count}', promotedCount));
-  }
+  return runNamingPromotion(()=>performDraftBatchPromotion(selectedIndexes,destination));
 }
 
 async function confirmDraftPromoteDestination(draftIndex, destination = 'part') {
@@ -325,7 +319,9 @@ async function switchDraft(index) {
 
 function captureNamingPromotionState() {
   return { projectHandle: projectDirectoryHandle, chapters: [...chapters], drafts: [...chapterDrafts], naming: JSON.parse(JSON.stringify(namingData)),
-    manifest: projectManifest, curChap, curDraft, curPart, activeEditorMode };
+    manifest: projectManifest, curChap, curDraft, curPart, activeEditorMode,
+    isChapterEditUnlocked,activeChapterEditKey,expandedPartIndex,isRawChapterSectionExpanded,
+    isPartsListCollapsedByRaw,isPartsListForceExpanded,chapterListOverflowMode };
 }
 
 function restoreNamingPromotionState(snapshot) {
@@ -338,6 +334,13 @@ function restoreNamingPromotionState(snapshot) {
   curDraft = snapshot.curDraft;
   curPart = snapshot.curPart;
   activeEditorMode = snapshot.activeEditorMode;
+  isChapterEditUnlocked=snapshot.isChapterEditUnlocked;
+  activeChapterEditKey=snapshot.activeChapterEditKey;
+  expandedPartIndex=snapshot.expandedPartIndex;
+  isRawChapterSectionExpanded=snapshot.isRawChapterSectionExpanded;
+  isPartsListCollapsedByRaw=snapshot.isPartsListCollapsedByRaw;
+  isPartsListForceExpanded=snapshot.isPartsListForceExpanded;
+  chapterListOverflowMode=snapshot.chapterListOverflowMode;
   window.LmInitialRendering?.reset?.();
   loadEditor();
   renderChapters();
@@ -366,119 +369,93 @@ async function promoteDraftToChapter(draftIndex, destination = 'part') {
 }
 
 async function performDraftToChapterPromotion(draftIndex, destination = 'part') {
+  return performDraftBatchPromotion([draftIndex],destination);
+}
+
+async function performDraftBatchPromotion(draftIndexes, destination = 'part') {
   ensureChapters();
-  if (!(await ensureDraftContentLoaded(draftIndex))) {
-    showMiniReminder('Draft content load नहीं हुआ; promote रोक दिया गया।');
-    return;
-  }
-  const draft = chapterDrafts[draftIndex];
-  if (!draft) return;
-
-  await window.LmInitialRendering?.ensureFullNamingData?.();
-  const promotionSnapshot = captureNamingPromotionState();
-  const draftIdentity = createNamingSource(draft, 'draft', draftIndex);
+  const project=projectDirectoryHandle;
+  const indexes=[...new Set(draftIndexes)].sort((a,b)=>a-b);
+  if(!indexes.length||indexes.some(index=>!chapterDrafts[index]))return;
+  const check=()=>{if(projectDirectoryHandle!==project)throw new Error('Project changed during promotion.');};
+  let snapshot=null,committed=false;
   showAppLoader(text().saveDraftAsChapter);
-  if (isDraftActive() && draftIndex === curDraft) {
-    draft.content = getCleanEditorHTML();
-    setDraftWordCache(draftIndex, countWordsFromText(getCleanEditorText()));
-  }
-
-  const manifest = normalizeProjectManifest(projectManifest || createProjectManifest());
-  const hasParts = manifest.parts.length > 0;
-  const shouldPromoteToRaw = destination === 'raw' && hasRawChaptersInPanel(manifest);
-  const targetPartIndex = shouldPromoteToRaw ? -1 : hasParts ? latestPartIndex(manifest) : -1;
-
-  const nextIndex = chapters.length;
-  const partChapterCount = targetPartIndex >= 0
-    ? chapters.filter(chapter => chapter.partIndex === targetPartIndex).length
-    : hasParts
-      ? chapters.filter(chapter => {
-        const partIndex = Number.isInteger(chapter.partIndex) ? chapter.partIndex : -1;
-        return partIndex < 0 || partIndex >= manifest.parts.length;
-      }).length
-      : chapters.length;
-  const promotedAt = new Date().toISOString();
-  const promotedTitle = draft.title || `${text().newChapterPrefix} ${nextIndex + 1}`;
-  if (chapterTitleExists(promotedTitle)) {
-    showDuplicateReminder(text().duplicateChapterTitle);
-    hideAppLoader();
-    return;
-  }
-
-  const chapter = normalizeChapter({
-    id: Date.now(),
-    title: promotedTitle,
-    content: draft.content || '',
-    notes: draft.notes || [],
-    contentPath: chapterFilePath(nextIndex),
-    partIndex: targetPartIndex,
-    chapterNo: partChapterCount + 1,
-    createdAt: promotedAt,
-    alignment: draft.alignment,
-    lineHeight: draft.lineHeight,
-    paragraphGap: draft.paragraphGap,
-    paragraphMargin: draft.paragraphMargin,
-    fontFamily: draft.fontFamily,
-    fontSize: draft.fontSize,
-    _wordCount: Number.isFinite(draft._wordCount) ? draft._wordCount : wordCount(draft.content)
-  }, nextIndex, targetPartIndex, partChapterCount);
-  const draftPath = draft.contentPath;
-  const chapterText = isDraftActive() && draftIndex === curDraft
-    ? getCleanEditorText()
-    : editorHTMLToText(draft.content);
-
-  chapters.push(chapter);
-  resolveDraftNamingEntriesForChapter(nextIndex, chapterText, promotedAt, draftIdentity);
-  scanNamingUsesForDocument(chapter.contentPath, chapterText, null, promotedAt, { resolveUnattached: false });
-  chapterDrafts.splice(draftIndex, 1);
-  chapterDrafts = normalizeDrafts(chapterDrafts);
-  selectedDraftIndexes.clear();
-  lastSelectedDraftIndex = null;
-  activeEditorMode = 'chapter';
-  isChapterEditUnlocked = false;
-  syncDraftPromoteButton();
-  curChap = nextIndex;
-  curDraft = chapterDrafts.length ? Math.min(draftIndex, chapterDrafts.length - 1) : -1;
-  curPart = targetPartIndex;
-  expandedPartIndex = targetPartIndex;
-  isRawChapterSectionExpanded = shouldPromoteToRaw;
-  isPartsListCollapsedByRaw = shouldPromoteToRaw;
-  isPartsListForceExpanded = !shouldPromoteToRaw && targetPartIndex >= 0;
-  if (!shouldPromoteToRaw && targetPartIndex >= 0 && chapterListOverflowMode === 'collapsed') chapterListOverflowMode = 'expanded';
-  let promotionCommitted = false;
-  const promotedNamingData = namingData;
-  try {
-    await window.LmNamingFileSafety.commitPromotion(projectDirectoryHandle, {
-      promotionId: `promotion-${draftIdentity.documentId || draftIdentity.documentKey}-${promotedAt}`,
-      documents: [{ path: chapter.contentPath, text: chapterText }],
-      removePaths: draftPath ? [draftPath] : []
-    });
-    promotionCommitted = true;
-    const repairedSources = await window.LmNamingDeepScanSource?.repairDraftSourcesSeenInChapters?.({
-      entries: promotedNamingData.entries,
-      triggerTexts: [chapterText]
-    });
-    if (repairedSources?.updatedCount) {
-      await writeNamingDataToProject({ authoritativeData: promotedNamingData });
+  try{
+    if(typeof flushEditorHTMLMemoryCommit==='function')await flushEditorHTMLMemoryCommit();
+    check();syncActiveEditorDocumentFromEditor();
+    // Keep an edited document outside the batch durable before changing selection.
+    if(isDraftActive()&&!indexes.includes(curDraft))await writeCurrentDraftToLocalFile();
+    else if(isChapterEditDraftActive())await writeActiveChapterEditDraftToLocalFile();
+    check();
+    for(let offset=0;offset<indexes.length;offset++){
+      await window.LmDraftProgress?.step('Reading selected drafts…',offset,indexes.length);
+      if(!await ensureDraftContentLoaded(indexes[offset]))throw new Error('Draft content could not be loaded.');
+      check();
     }
-    persistProjectManifestSnapshot();
-    saveToStorage(false);
-    closeDraftActionsPanel();
-    await loadEditor();
-    await window.LmInitialRendering?.syncNamingIndex?.(promotedNamingData);
-    renderChapters();
-    renderActiveWorkspaceSidePanel();
-    updateChapterStatus();
-    rememberCurrentChapterSaved();
-    setDraftBoxSaveIndicator('saved');
-  } catch (error) {
-    if (!promotionCommitted) restoreNamingPromotionState(promotionSnapshot);
-    console.warn('Draft promote failed:', error);
-    showMiniReminder(promotionCommitted ? 'Promotion saved; reload to refresh the editor.' : 'Draft promotion save failed; original draft is recoverable.');
-    setDraftBoxSaveIndicator('idle');
-  } finally {
-    hideAppLoader();
-  }
+    await window.LmInitialRendering?.ensureFullNamingData?.();check();
+    const selected=indexes.map(index=>({index,draft:chapterDrafts[index],identity:createNamingSource(chapterDrafts[index],'draft',index)}));
+    const reserved=new Set(chapters.map((chapter,index)=>uniqueNameKey(chapterDisplayTitle(chapter,index))));
+    for(let offset=0;offset<selected.length;offset++){
+      const draft=selected[offset].draft,title=draft.title||`${text().newChapterPrefix} ${chapters.length+offset+1}`;
+      const key=uniqueNameKey(title);
+      if(reserved.has(key)){showDuplicateReminder(text().duplicateChapterTitle);return;}
+      reserved.add(key);
+    }
+    snapshot=captureNamingPromotionState();
+    const manifest=normalizeProjectManifest(projectManifest||createProjectManifest());
+    const hasParts=manifest.parts.length>0;
+    const raw=destination==='raw'&&hasRawChaptersInPanel(manifest);
+    const partIndex=raw?-1:hasParts?latestPartIndex(manifest):-1;
+    let partCount=chapters.filter(chapter=>partIndex>=0?chapter.partIndex===partIndex:
+      !hasParts||!Number.isInteger(chapter.partIndex)||chapter.partIndex<0||chapter.partIndex>=manifest.parts.length).length;
+    const promotedAt=new Date().toISOString(),documents=[],removePaths=[],created=[];
+    // Stage all chapters and Naming changes, then commit one recoverable batch.
+    for(let offset=0;offset<selected.length;offset++){
+      const {index,draft,identity}=selected[offset],chapterIndex=chapters.length;
+      const active=isDraftActive()&&index===curDraft;
+      const content=active?getCleanEditorHTML():draft.content||'';
+      const chapterText=active?getCleanEditorText():editorHTMLToText(content);
+      const chapter=normalizeChapter({...draft,id:Date.now()+offset,title:draft.title||`${text().newChapterPrefix} ${chapterIndex+1}`,
+        content,contentPath:chapterFilePath(chapterIndex),partIndex,chapterNo:++partCount,createdAt:promotedAt,
+        _wordCount:active?countWordsFromText(chapterText):Number.isFinite(draft._wordCount)?draft._wordCount:wordCount(content)},chapterIndex,partIndex,partCount-1);
+      chapters.push(chapter);
+      resolveDraftNamingEntriesForChapter(chapterIndex,chapterText,promotedAt,identity);
+      scanNamingUsesForDocument(chapter.contentPath,chapterText,null,promotedAt,{resolveUnattached:false});
+      documents.push({path:chapter.contentPath,text:chapterText});
+      if(draft.contentPath)removePaths.push(draft.contentPath);
+      created.push({chapter,index:chapterIndex,text:chapterText});
+      await window.LmDraftProgress?.step('Preparing chapters…',offset+1,selected.length);check();
+    }
+    const removed=new Set(indexes);
+    chapterDrafts=normalizeDrafts(chapterDrafts.filter((_,index)=>!removed.has(index)));
+    activeEditorMode='chapter';isChapterEditUnlocked=false;activeChapterEditKey=null;
+    curChap=created.at(-1).index;curDraft=chapterDrafts.length?Math.min(indexes[0],chapterDrafts.length-1):-1;
+    curPart=partIndex;expandedPartIndex=partIndex;
+    isRawChapterSectionExpanded=raw;isPartsListCollapsedByRaw=raw;isPartsListForceExpanded=!raw&&partIndex>=0;
+    if(!raw&&partIndex>=0&&chapterListOverflowMode==='collapsed')chapterListOverflowMode='expanded';
+    const promotedNamingData=namingData;
+    await window.LmDraftProgress?.step('Saving chapters and project data…');check();
+    await window.LmNamingFileSafety.commitPromotion(project,{promotionId:`promotion-batch-${created[0].chapter.id}-${promotedAt}`,documents,removePaths});
+    committed=true;check();
+    await window.LmDraftProgress?.step('Updating naming sources…');
+    const repaired=await window.LmNamingDeepScanSource?.repairDraftSourcesSeenInChapters?.({entries:promotedNamingData.entries,
+      triggerTexts:created.map(item=>item.text),sourceTextByPath:new Map(documents.map(item=>[item.path,item.text]))});
+    check();
+    if(repaired?.updatedCount)await writeNamingDataToProject({authoritativeData:promotedNamingData});
+    check();selectedDraftIndexes.clear();lastSelectedDraftIndex=null;
+    persistProjectManifestSnapshot();saveToStorage(false);closeDraftActionsPanel();
+    await window.LmDraftProgress?.step('Updating the editor…');
+    await loadEditor();check();
+    await window.LmInitialRendering?.syncNamingIndex?.(promotedNamingData);check();
+    renderChapters();renderActiveWorkspaceSidePanel();updateChapterStatus();syncDraftPromoteButton();
+    rememberCurrentChapterSaved();setDraftBoxSaveIndicator('saved');
+    if(created.length>1)showMiniReminder(text().selectedDraftsPromoted.replace('{count}',created.length));
+  }catch(error){
+    if(snapshot&&!committed)restoreNamingPromotionState(snapshot);
+    console.warn('Draft batch promotion failed:',error);
+    showMiniReminder(committed?'Promotion saved; reload to refresh the editor.':'Draft promotion save failed; original drafts are recoverable.');
+    if(project===projectDirectoryHandle)setDraftBoxSaveIndicator('idle');
+  }finally{hideAppLoader();}
 }
 
 async function promoteActiveDraftToChapter() {

@@ -85,5 +85,5 @@
   window.addEventListener('pageshow',resume);
   document.addEventListener?.('visibilitychange',()=>{if(!document.hidden)resume();});
   window.addEventListener('pagehide',event=>{if(event.persisted)return;for(const lease of leases.values())void lease.release();});
-  window.LmProjectSession=Object.freeze({acquire});
+  window.LmProjectSession=Object.freeze({acquire,renewAll:resume,async releaseAll(){await Promise.all([...leases.values()].map(lease=>lease.release()));}});
 })();

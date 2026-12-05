@@ -1931,6 +1931,7 @@
   height: min(var(--part-details-expanded-height),calc(100dvh - 24px));
 }
 #partDetailsPanel.is-roomier[hidden] { display: none; }
+#partDetailsPanel .part-details-actions[hidden] { display: none; }
 #partDetailsPanel.is-roomier.has-empty-synopsis { height: auto; }
 #partDetailsPanel.is-roomier.has-empty-synopsis #partSynopsisSummary:not(.is-editing) { flex: 0 0 auto; }
 #partDetailsPanel.is-roomier.has-empty-synopsis #partSynopsisSummary:not(.is-editing) .chapter-title-display-row { flex: 0 0 auto; min-height: 60px; }
@@ -3284,6 +3285,7 @@ body[data-database-editor] #editor-save-indicators:has(#save-status[hidden]) .li
   --editor-paragraph-margin: 0px;
   white-space: pre-wrap;
 }
+.lm-id-editor.is-plain-text-mode > p { margin:0; white-space:pre-wrap; }
 
 .lm-id-editor.is-virtual-document {
   padding-top: 54px;

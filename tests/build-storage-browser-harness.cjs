@@ -451,6 +451,50 @@ ${functions}
          document.getElementById('chapterEditBtn').click();
          for(let attempt=0;attempt<100&&!isChapterEditDraftActive();attempt++)await new Promise(r=>setTimeout(r,25));
          if(!isChapterEditDraftActive())throw Error('Chapter unlock did not create recovery');
+         parent.__testStage='Hindi cursor / single paragraph chapter edit';
+         const hindiEditor=document.getElementById('editor'),hindiOriginalText=getCleanEditorText();
+         if(!isEditorPlainTextMode(hindiEditor)||hindiEditor.querySelectorAll(':scope > p').length!==1||hindiEditor.querySelectorAll('p').length!==1)throw Error('Chapter edit is not a single plain paragraph');
+         renderEditorDocumentContent(hindiEditor,{...activeEditorDocument(),content:'<p class="saved-block">First line</p><p style="margin:0">Second line</p>'});
+         if(hindiEditor.querySelectorAll('p').length!==1||hindiEditor.textContent!==['First line','Second line'].join(String.fromCharCode(10)))throw Error('Styled saved chapter blocks were not flattened into one edit paragraph');
+         const hindiCaret=()=>{
+           hindiEditor.focus();const range=document.createRange();range.selectNodeContents(hindiEditor);range.collapse(false);
+           const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+         };
+         const hindiType=data=>{
+           const event=new InputEvent('beforeinput',{bubbles:true,cancelable:true,inputType:'insertText',data});
+           hindiEditor.dispatchEvent(event);
+           if(!event.defaultPrevented)document.execCommand('insertText',false,data);
+         };
+         for(const [text,marks,expected] of [['रवी','ि','रवि'],['रवी ','ि','रवी '],['ट','्््','ट्'],['क','िीी','की'],['क','ंं','कं'],['क्ष','ि','क्षि'],['','्','']]){
+           setPlainTextEditorValue(hindiEditor,text);resetEditorHistoryForActiveDocument();hindiCaret();
+           for(const mark of marks)hindiType(mark);
+           if(hindiEditor.textContent!==expected)throw Error('Hindi typing rule failed: '+JSON.stringify({text,marks,expected,actual:hindiEditor.textContent}));
+           if(expected.trim()&&hindiEditor.querySelectorAll('p').length!==1)throw Error('Hindi input split the edit paragraph');
+         }
+         setPlainTextEditorValue(hindiEditor,'क');resetEditorHistoryForActiveDocument();hindiCaret();hindiType('्');hindiType('ष');
+         if(hindiEditor.textContent!=='क्ष')throw Error('Valid virama conjunct typing was blocked');
+         for(const [text,inserted,expected] of [['रवी ','ि','रवी '],['रवी','ि','रवि'],['ट','्््','ट्']]){
+           setPlainTextEditorValue(hindiEditor,text);resetEditorHistoryForActiveDocument();hindiCaret();
+           hindiEditor.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+           hindiEditor.querySelector('p').textContent=text+inserted;hindiCaret();
+           hindiEditor.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:inserted}));
+           await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+           if(hindiEditor.textContent!==expected)throw Error('IME dependent-mark validation failed: '+JSON.stringify({text,inserted,expected,actual:hindiEditor.textContent}));
+         }
+         setPlainTextEditorValue(hindiEditor,'क');
+         clearTimeout(editorHistoryTimer);editorHistoryTimer=null;editorHistoryInputContext=null;editorHistoryStack=[];editorHistoryIndex=-1;
+         resetEditorHistoryForActiveDocument();hindiCaret();hindiType('ि');
+         if(getCleanEditorText()!=='कि')throw Error('Hindi editor buffer did not track the replacement');
+         undoEditorHistory();await new Promise(resolve=>requestAnimationFrame(resolve));
+         if(getCleanEditorText()!=='क')throw Error('Hindi undo mismatch: '+JSON.stringify({text:getCleanEditorText(),index:editorHistoryIndex,stack:editorHistoryStack.map(row=>row.html)}));
+         redoEditorHistory();await new Promise(resolve=>requestAnimationFrame(resolve));
+         if(getCleanEditorText()!=='कि'||hindiEditor.querySelectorAll('p').length!==1)throw Error('Hindi redo changed text or split the paragraph');
+         const paragraphEvent=new InputEvent('beforeinput',{bubbles:true,cancelable:true,inputType:'insertParagraph'});
+         hindiEditor.dispatchEvent(paragraphEvent);
+         if(!paragraphEvent.defaultPrevented||hindiEditor.querySelectorAll('p').length!==1)throw Error('Enter split the recovery editor into multiple paragraphs');
+
+         setPlainTextEditorValue(hindiEditor,hindiOriginalText);resetEditorHistoryForActiveDocument();handleEditorContentInput();
+
          const recoveryId=activeEditorDocument().id;
          document.getElementById('editor').textContent='Recovery autosave text';
          parent.__testStage='await saveCurrentProject();await LmDatabaseEditor.sync();';await saveCurrentProject();await LmDatabaseEditor.sync();
@@ -593,7 +637,7 @@ ${functions}
          const partSummary=partHeader.querySelector('.part-meta-summary');
          if(!partSummary||partSummary.textContent.includes('Part notes'))throw Error('Part summary still includes synopsis');
          partHeader.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}));
-         await new Promise(resolve=>requestAnimationFrame(resolve));
+         await new Promise(resolve=>setTimeout(resolve,500));
          const partPreview=document.querySelector('.part-hover-preview');
          if(!partPreview||partPreview.hidden||!partPreview.textContent.includes('Existing database part')||!partPreview.textContent.includes('Part notes'))throw Error('Part hover preview lacks full title or synopsis');
          if(partPreview.style.bottom!=='auto'||!Number.isFinite(parseFloat(partPreview.style.top))||!Number.isFinite(parseFloat(partPreview.style.left)))throw Error('Part hover preview does not use the details panel anchor positioning');
@@ -935,7 +979,229 @@ ${functions}
          if(library.querySelector('[data-library-transfer="upload"],[data-library-transfer="cloud-info"]'))throw Error('Guest library contains cloud action buttons');
          library.close();await renderRecentProjectsList();
          if(!document.getElementById('storyLibraryList').textContent.includes('Guest external recent'))throw Error('External guest project missing from editor Recent');
+         const root=workspaceDirectoryHandle,target=await (await root.getDirectoryHandle('Novels')).getDirectoryHandle('Guest story A');
+         const io=LmLocalFolderAdapter.create(target);
+         await io.writeJson('Story_Drafts.json',{drafts:[{id:'tab-target-draft',title:'Tab target',contentPath:'Drafts/target.txt'}]});
+         await io.writeText('Drafts/target.txt','Target project tab text');
+         await withProjectHistoryLock(async()=>{
+           const rows=await readProjectHistoryEntries();
+           await writeProjectHistoryEntries([...rows,{id:'guest-tab-target',title:'Guest story A',folderName:'Guest story A',typeFolderName:'Novels',handle:target,type:'novel',lastOpenedAt:new Date().toISOString()}],{refreshHandleId:'guest-tab-target'});
+         });
+         closeStoryLibraryPanel();requestProjectTabsRefresh();
+         parent.__testStage='live-tabs: initial editor';
+         const before=document.getElementById('editor');
+         before.textContent='Saved before project tab switch';
+         parent.__testStage='live-tabs: library picker';
+         document.querySelector('.project-tab-add').click();
+         let targetButton;
+         for(let i=0;i<200&&!targetButton;i++){targetButton=[...document.querySelectorAll('#myFolderLibrary [data-folder-library-project]')].find(node=>node.textContent.includes('Guest story A'));if(!targetButton)await new Promise(r=>setTimeout(r,25));}
+         if(!targetButton)throw Error('New tab picker did not show My Library projects');
+         if(!document.querySelector('.project-tab-picker-actions button:disabled'))throw Error('Temporary local file button must remain inactive');
+         if(document.querySelectorAll('#recentProjectTabs .recent-project-tab').length!==1)throw Error('Unopened recents leaked into the open tab strip');
+         parent.__testStage='live-tabs: launching second editor';
+         const panel=document.getElementById('myFolderLibrary'),plus=document.querySelector('.project-tab-add');
+         for(let i=0;i<100&&targetButton.querySelector('span');i++)await new Promise(r=>setTimeout(r,20));
+         if(panel.matches(':modal'))throw Error('The plus picker must not dim or blur the editor');
+         for(const button of panel.querySelectorAll('.story-library-story-btn')){
+           const style=getComputedStyle(button);
+           if(parseFloat(style.paddingLeft)>8||parseFloat(style.paddingRight)>8)throw Error('The tab picker still reserves space for hidden library icons or actions');
+         }
+         const loadingList=panel.querySelector('.story-library-list');
+         const heldRows=[...loadingList.childNodes];
+         showProjectListLoading(loadingList,'tab-picker');
+         const skeleton=loadingList.querySelector('.project-library-skeleton-row');
+         if(skeleton.getBoundingClientRect().height!==32||getComputedStyle(skeleton.querySelector('.project-library-skeleton-icon')).display!=='none'||getComputedStyle(skeleton.querySelector('.project-library-skeleton-meta')).display!=='none')throw Error('The tab picker shimmer still uses the large My Library layout');
+         loadingList.replaceChildren(...heldRows);
+
+         const panelStyle=getComputedStyle(panel),listStyle=getComputedStyle(panel.querySelector('.story-library-list'));
+         if(!panelStyle.backdropFilter.includes('blur'))throw Error('The compact picker lost its glass background');
+         if(parseFloat(listStyle.borderTopWidth)!==0)throw Error('The extra top list divider is still visible');
+         const footer=panel.querySelector('.project-tab-picker-actions'),footerButtons=footer.querySelectorAll('button');
+         if(getComputedStyle(footer).flexDirection!=='row'||Math.abs(footerButtons[0].getBoundingClientRect().top-footerButtons[1].getBoundingClientRect().top)>1)throw Error('The two footer buttons are not side by side');
+         if(parseFloat(getComputedStyle(footer).borderTopWidth)===0)throw Error('The bottom separator was removed');
+
+         if(panel.querySelector('.story-library-story-btn small'))throw Error('Extra project details remained in the compact picker');
+         if(Math.abs(panel.getBoundingClientRect().top-plus.getBoundingClientRect().bottom-5)>2)throw Error('The picker is not below the plus button');
+         targetButton.click();
+         if(LmProjectTabsHost.snapshot().active!=='base')throw Error('Opening a project hid the current editor before it was ready');
+         let second;
+         for(let i=0;i<400;i++){second=LmProjectTabsHost.snapshot().records.find(record=>record.frame);if(second&&!second.booting)break;await new Promise(r=>setTimeout(r,25));}
+         if(!second||second.booting)throw Error('New project tab did not finish opening');
+         parent.__testStage='live-tabs: verifying retained editor';
+         const secondWindow=second.win;
+         for(let i=0;i<200&&secondWindow.document.getElementById('editor')?.textContent!=='Target project tab text';i++)await new Promise(r=>setTimeout(r,25));
+         if(secondWindow.document.getElementById('editor')?.textContent!=='Target project tab text')throw Error('New project tab loaded the wrong content');
+         if(document.getElementById('editor')!==before||before.textContent!=='Saved before project tab switch')throw Error('Background editor was replaced');
+         const start=performance.now();LmProjectTabsHost.activate('base');
+         if(performance.now()-start>150||second.frame.hidden!==true)throw Error('Switching an open tab repeated project loading');
+         LmProjectTabsHost.activate(second.id);
+         if(second.win!==secondWindow||second.frame.hidden)throw Error('Returning to a tab reloaded its editor');
+         const tabTargetHandle=await (await workspaceDirectoryHandle.getDirectoryHandle('Novels')).getDirectoryHandle('Guest story A');
+         await LmProjectTabsHost.openLocal(window,{handle:tabTargetHandle});
+         if(LmProjectTabsHost.snapshot().records.length!==2)throw Error('An already open native folder created a duplicate tab');
+         secondWindow.document.getElementById('editor').textContent='Saved when closing a tab';
+         const closePromise=LmProjectTabsHost.close(second.id);
+         if(LmProjectTabsHost.snapshot().records.some(row=>row.id===second.id)||LmProjectTabsHost.snapshot().active!=='base')throw Error('Closing waited for saving before hiding the tab');
+         await closePromise;
+         if(LmProjectTabsHost.snapshot().records.length!==1||LmProjectTabsHost.snapshot().active!=='base')throw Error('Closing a tab did not restore its retained neighbour');
+         if(await LmLocalFolderAdapter.create(tabTargetHandle).readText('Drafts/target.txt')!=='Saved when closing a tab')throw Error('Closing a tab lost its edits');
+         await LmProjectTabPage.prepareClose();
+         const external=await (await navigator.storage.getDirectory()).getDirectoryHandle('guest-external-recent-fixture');
+         if(await LmLocalFolderAdapter.create(external).readText('Drafts/guest.txt')!=='Saved before project tab switch')throw Error('Background editor edit was not saved');
+         parent.__testStage='live-tabs: cloud background sessions';
+         const cloudConnection=await LmDatabaseProfiles.connect({id:'background-tab-test',name:'Background tab test',baseUrl:'http://127.0.0.1:'+new URLSearchParams(parent.location.search).get('apiPort'),token:'browser-synthetic-token'});
+         const cloudTabs=[];
+         for(const label of ['Cloud tab A','Cloud tab B']){
+           const projectId=crypto.randomUUID(),documentId=crypto.randomUUID();
+           await cloudConnection.adapter.createProject({id:projectId,title:label,type:'novel',language:'en'});
+           await cloudConnection.adapter.apply(projectId,{protocolVersion:1,operationId:crypto.randomUUID(),operations:[{type:'document.create',id:documentId,title:'Draft',kind:'draft'},{type:'document.patch',id:documentId,baseRevision:0,deletedIds:[],upserts:LmParagraphModel.fromText(label+' text').map((p,i)=>({...p,orderKey:(i+1)*1024}))}]});
+           const opened=await LmProjectTabsHost.openCloud(window,projectId,'novel',cloudConnection);
+           for(let i=0;i<200&&!opened.win.LmDatabaseEditor?.active();i++)await new Promise(r=>setTimeout(r,25));
+           if(opened.win.LmDatabaseEditor?.current()?.projectId!==projectId)throw Error('Cloud tab opened the wrong project');
+           cloudTabs.push({opened,projectId,documentId});
+         }
+         const firstCloud=cloudTabs[0],secondCloud=cloudTabs[1];
+         const held=await cloudConnection.adapter.projectSession(firstCloud.projectId,'acquire',{sessionId:crypto.randomUUID(),deviceName:'Other test device'});
+         if(held.acquired)throw Error('Background cloud tab lost its project session');
+         LmProjectTabsHost.activate(firstCloud.opened.id);
+         if(firstCloud.opened.win.LmDatabaseEditor.current().projectId!==firstCloud.projectId)throw Error('Cloud tab switching replaced the project');
+         firstCloud.opened.win.document.getElementById('editor').textContent='Cloud saved on tab close';
+         firstCloud.opened.win.document.getElementById('editor').dispatchEvent(new firstCloud.opened.win.InputEvent('input',{bubbles:true,inputType:'insertText',data:'Cloud saved on tab close'}));
+         const closingState=firstCloud.opened.win.eval('({draft:isDraftActive(),text:getCleanEditorText(),documentId:activeEditorDocument()?.id})');
+         closingState.samePage=firstCloud.opened.page===firstCloud.opened.win.LmProjectTabPage;
+         await LmProjectTabsHost.close(firstCloud.opened.id);
+         if(LmProjectTabsHost.snapshot().records.some(row=>row.id===firstCloud.opened.id))throw Error('Cloud tab did not close');
+         let cloudSaved=false;
+         for(let i=0;i<100&&!cloudSaved;i++){const body=await cloudConnection.adapter.readDocument(firstCloud.documentId);cloudSaved=body.paragraphs.some(p=>p.text==='Cloud saved on tab close');if(!cloudSaved)await new Promise(r=>setTimeout(r,25));}
+         if(!cloudSaved)throw Error('Closing cloud tab: '+JSON.stringify({closingState,server:await cloudConnection.adapter.readDocument(firstCloud.documentId)}));
+         const releasedSessionId=crypto.randomUUID();
+         const released=await cloudConnection.adapter.projectSession(firstCloud.projectId,'acquire',{sessionId:releasedSessionId,deviceName:'After close'});
+         if(!released.acquired)throw Error('Closing the cloud tab did not release its session');
+         await cloudConnection.adapter.projectSession(firstCloud.projectId,'release',{sessionId:releasedSessionId});
+         await LmProjectTabsHost.close(secondCloud.opened.id);
+         LmProjectTabsHost.activate('base');
+         if(before.textContent!=='Saved before project tab switch'||!hasLocalProjectSessionChoice())throw Error('Cloud tabs changed local state: '+JSON.stringify({text:before.textContent,local:hasLocalProjectSessionChoice(),raw:sessionStorage.getItem('lm_local_workspace_only'),handle:projectDirectoryHandle?.name}));
+         parent.__testStage='batch promotion: native local files';
+         const batchFolder=await (await navigator.storage.getDirectory()).getDirectoryHandle('batch-promotion-test',{create:true});
+         const batchIo=LmLocalFolderAdapter.create(batchFolder);
+         await batchIo.writeJson('Chapters_info.json',{title:'Batch promotion test',type:'novel',language:'en',parts:[{id:1,title:'Part 1',chapters:[]}],chapters:[]});
+         await batchIo.writeJson('Story_Drafts.json',{drafts:[1,2,3].map(n=>({id:'batch-'+n,title:'Batch draft '+n,contentPath:'Drafts/batch-'+n+'.txt'}))});
+         for(const n of [1,2,3])await batchIo.writeText('Drafts/batch-'+n+'.txt','Batch body '+n);
+         const localBatchTab=await LmProjectTabsHost.openLocal(window,{handle:batchFolder});
+         const localSafety=localBatchTab.win.LmNamingFileSafety,localRendering=localBatchTab.win.LmInitialRendering;
+         let localBatchCommits=0,localBatchIndexes=0;
+         localBatchTab.win.LmNamingFileSafety={...localSafety,commitPromotion:async(...args)=>{localBatchCommits++;return localSafety.commitPromotion(...args);}};
+         localBatchTab.win.LmInitialRendering={...localRendering,syncNamingIndex:async(...args)=>{localBatchIndexes++;return localRendering.syncNamingIndex(...args);}};
+         const batchManifestWriter=localBatchTab.win.writeProjectManifest;
+         localBatchTab.win.writeProjectManifest=async()=>{throw Error('Synthetic batch manifest failure');};
+         localBatchTab.win.eval('selectedDraftIndexes=new Set([0,1])');
+         try{await localBatchTab.win.promoteSelectedDraftsToChapters('part');}
+         finally{localBatchTab.win.writeProjectManifest=batchManifestWriter;}
+         if(!localBatchTab.win.eval('chapters.length===0&&chapterDrafts.length===3'))throw Error('Partial batch failure did not restore the original in-memory drafts');
+         if((await batchIo.readJson('Story_Drafts.json')).drafts.length!==3)throw Error('Partial batch failure did not restore draft metadata');
+         for(const n of [1,2,3])if(await batchIo.readText('Drafts/batch-'+n+'.txt')!=='Batch body '+n)throw Error('Partial batch failure changed a source draft');
+         const failedManifest=await batchIo.readJson('Chapters_info.json');
+         if((failedManifest.chapters||[]).length||(failedManifest.parts||[]).some(part=>(part.chapters||[]).length))throw Error('Partial batch failure retained promoted chapter metadata');
+         await localBatchTab.win.loadEditor();localBatchCommits=0;localBatchIndexes=0;
+         localBatchTab.win.eval('selectedDraftIndexes=new Set([0,1])');
+         await localBatchTab.win.promoteSelectedDraftsToChapters('part');
+         if(!localBatchTab.win.eval('chapters.length===2&&chapterDrafts.length===1')||localBatchCommits!==1||localBatchIndexes!==1)throw Error('Local batch promotion repeated commit/index work or lost selected drafts');
+         if(!localBatchTab.win.eval('chapters[0].title===\"Batch draft 1\"&&chapters[1].title===\"Batch draft 2\"&&!isDraftActive()&&!isChapterEditUnlocked'))throw Error('Local batch chapter order or locked review mode changed');
+         localBatchTab.win.__batchPromotionPaths=localBatchTab.win.eval('chapters.map(chapter=>chapter.contentPath)');
+         for(const [index,path] of localBatchTab.win.__batchPromotionPaths.entries())if(await batchIo.readText(path)!=='Batch body '+(index+1))throw Error('Local promoted text differs from the source');
+         if((await batchIo.readJson('Story_Drafts.json')).drafts.length!==1)throw Error('Local batch draft manifest was not persisted');
+         await LmProjectTabsHost.close(localBatchTab.id);
+         parent.__testStage='fast merge: local copy and destructive merge';
+         const mergeFolder=await (await navigator.storage.getDirectory()).getDirectoryHandle('fast-merge-fixture',{create:true});
+         const mergeIo=LmLocalFolderAdapter.create(mergeFolder);
+         await mergeIo.writeJson('Chapters_info.json',{title:'Fast merge fixture',type:'novel',language:'en',parts:[],chapters:[]});
+         await mergeIo.writeJson('Story_Drafts.json',{drafts:[1,2,3].map(n=>({id:'merge-'+n,title:'Merge draft '+n,contentPath:'Drafts/merge-'+n+'.txt'}))});
+         for(const n of [1,2,3])await mergeIo.writeText('Drafts/merge-'+n+'.txt','Merge body '+n);
+         const mergeTab=await LmProjectTabsHost.openLocal(window,{handle:mergeFolder});
+         const mergedSafety=mergeTab.win.LmNamingFileSafety;
+         let mergeCommitCount=0;
+         mergeTab.win.LmNamingFileSafety={...mergedSafety,commitPromotion:async(...args)=>{mergeCommitCount++;return mergedSafety.commitPromotion(...args);}};
+         for(const copy of [true,false]){
+           mergeTab.win.eval('selectedDraftIndexes=new Set(chapterDrafts.map((draft,index)=>draft.id===\"merge-1\"||draft.id===\"merge-2\"?index:-1).filter(index=>index>=0))');
+           mergeTab.win.openDraftMergePanel();await mergeTab.win.confirmDraftMerge(copy);
+           const path=mergeTab.win.eval('chapterDrafts[curDraft].contentPath');
+           if(await mergeIo.readText(path)!==['Merge body 1','Merge body 2'].join(String.fromCharCode(10,10)))throw Error('Fast local merge changed source order or separators');
+           const count=mergeTab.win.eval('chapterDrafts.length');if(count!==(copy?4:3))throw Error('Fast local merge changed Copy & Merge / Merge semantics');
+           if(copy&&await mergeIo.readText('Drafts/merge-1.txt')!=='Merge body 1')throw Error('Copy & Merge lost its original source');
+         }
+         if(mergeCommitCount!==2)throw Error('Fast merge performed extra commits');
+         const finalMergeMetadata=await mergeIo.readJson('Story_Drafts.json');
+         if(finalMergeMetadata.drafts.length!==3)throw Error('Merged local metadata was not durable');
+         await LmProjectTabsHost.close(mergeTab.id);
+         parent.__testStage='batch promotion: cloud transaction';
+         const batchCloudId=crypto.randomUUID(),batchCloudDrafts=[crypto.randomUUID(),crypto.randomUUID()];
+         await cloudConnection.adapter.createProject({id:batchCloudId,title:'Cloud batch promotion',type:'novel',language:'en'});
+         await cloudConnection.adapter.apply(batchCloudId,{protocolVersion:1,operationId:crypto.randomUUID(),operations:batchCloudDrafts.flatMap((id,index)=>[{type:'document.create',id,title:'Cloud batch '+index,kind:'draft'},{type:'document.patch',id,baseRevision:0,deletedIds:[],upserts:LmParagraphModel.fromText('Cloud batch body '+index).map((p,i)=>({...p,orderKey:(i+1)*1024}))}])});
+         const cloudBatchTab=await LmProjectTabsHost.openCloud(window,batchCloudId,'novel',cloudConnection);
+         cloudBatchTab.win.eval('selectedDraftIndexes=new Set([0,1])');
+         await cloudBatchTab.win.promoteSelectedDraftsToChapters('part');
+         if(!cloudBatchTab.win.eval('chapters.length===2&&chapterDrafts.length===0&&!isDraftActive()&&!isChapterEditUnlocked'))throw Error('Cloud batch promotion did not atomically create locked chapters');
+         await cloudBatchTab.win.LmDatabaseEditor.sync();
+         const cloudBatchManifest=await cloudConnection.adapter.manifest(batchCloudId);
+         if(cloudBatchManifest.documents.filter(document=>document.kind==='chapter'&&!document.deleted).length!==2)throw Error('Cloud batch was not uploaded');
+         await LmProjectTabsHost.close(cloudBatchTab.id);
+         const tabs=document.getElementById('recentProjectTabs');
+         if(getComputedStyle(tabs).scrollbarWidth!=='none'||tabs.getBoundingClientRect().width<=0)throw Error('Project tabs layout or hidden scrollbar is incorrect');
+         parent.__databaseScreenshotRequested='database-editor';
+         for(let i=0;i<50&&parent.__databaseScreenshotRequested;i++)await new Promise(r=>setTimeout(r,30));
        })()\`);
+       results.push('PASS fast local Copy & Merge / Merge / ordered text and separators / durable metadata');
+       results.push('PASS local batch draft promotion / partial-write rollback / safe retry / one durable commit / one naming index / native text / cloud atomic batch');
+       results.push('PASS live project tabs / My Library picker / background editor retention / instant switch / deduplication / durable close');
+       const desktopFrameWidth=frame.style.width;frame.style.width='390px';
+       await frame.contentWindow.eval(\`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))\`);
+       await frame.contentWindow.eval(\`(async()=>{
+         const bar=document.getElementById('top-bar'),strip=document.querySelector('.project-tabs-strip');
+         if(innerWidth!==390||getComputedStyle(strip).display!=='none')throw Error('Mobile still shows project tabs');
+         if(LmProjectTabsHost.shouldIntercept(window))throw Error('Mobile project opening still uses the tab pipeline');
+         if(bar.scrollWidth>bar.clientWidth+2)throw Error('The classic mobile toolbar overflows');
+         parent.__databaseScreenshotRequested='database-editor';
+         for(let i=0;i<50&&parent.__databaseScreenshotRequested;i++)await new Promise(r=>setTimeout(r,30));
+       })()\`);
+       frame.style.width=desktopFrameWidth;
+       await frame.contentWindow.eval(\`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))\`);
+       await frame.contentWindow.eval(\`(async()=>{
+         const target=await (await workspaceDirectoryHandle.getDirectoryHandle('Novels')).getDirectoryHandle('Guest story A');
+         const record=await LmProjectTabsHost.openLocal(window,{handle:target});
+         await record.win.LmProjectTabPage.prepareClose();await LmProjectTabPage.prepareClose();
+         const connection=await LmDatabaseProfiles.resume('background-tab-test'),projectId=crypto.randomUUID(),documentId=crypto.randomUUID();
+         await connection.adapter.createProject({id:projectId,title:'Reload cloud tab',type:'novel',language:'en'});
+         await connection.adapter.apply(projectId,{protocolVersion:1,operationId:crypto.randomUUID(),operations:[{type:'document.create',id:documentId,title:'Draft',kind:'draft'},{type:'document.patch',id:documentId,baseRevision:0,deletedIds:[],upserts:LmParagraphModel.fromText('Reload cloud content').map((p,i)=>({...p,orderKey:(i+1)*1024}))}]});
+         const cloud=await LmProjectTabsHost.openCloud(window,projectId,'novel',connection);
+         await cloud.win.LmProjectTabPage.prepareClose();
+         parent.__testStage='live-tabs: reload session restore';
+         parent.__testTabsBeforeReload=sessionStorage.getItem('lm_open_project_tabs_v2');
+         setTimeout(()=>location.reload(),50);
+       })()\`);
+       await new Promise(r=>setTimeout(r,250));
+       let tabsRestored=false;
+       for(let i=0;i<600&&!tabsRestored;i++){
+         try{tabsRestored=await frame.contentWindow.eval(\`(()=>{const state=window.LmProjectTabsHost?.snapshot();return state?.records.length===3&&state.active!=='base'&&state.records.every(record=>!record.booting)&&state.records.find(row=>row.id===state.active)?.win.document.getElementById('editor')?.textContent==='Reload cloud content';})()\`);}catch{}
+         if(!tabsRestored)await new Promise(r=>setTimeout(r,30));
+       }
+       if(!tabsRestored)throw Error('Reload restore failed: '+JSON.stringify({before:window.__testTabsBeforeReload,after:frame.contentWindow.sessionStorage.getItem('lm_open_project_tabs_v2')}));
+       await frame.contentWindow.eval(\`(async()=>{
+         const state=LmProjectTabsHost.snapshot();const other=state.records.find(row=>row.id!=='base');
+         if(state.records[0].id!=='base'||other.title!=='Guest story A')throw Error('Restored tab order or title changed');
+         for(const row of [...state.records].filter(row=>row.id!=='base'))await LmProjectTabsHost.close(row.id);
+       })()\`);
+       results.push('PASS browser reload / ordered open tabs / active editor restoration');
+       await frame.contentWindow.eval(\`(async()=>{
+         const homeTab=await LmProjectTabsHost.openHome(window);
+         if(!homeTab.home||LmProjectTabsHost.snapshot().records.length!==2)throw Error('Opening Home replaced the retained project');
+         await LmProjectTabsHost.close(homeTab.id);
+         await LmProjectTabsHost.close('base');
+         const remaining=LmProjectTabsHost.snapshot().records;
+         if(remaining.length!==1||!remaining[0].home||!remaining[0].win.document.querySelector('.project-tab-add'))throw Error('Closing the last project did not leave a usable new tab page');
+       })()\`);
+       results.push('PASS Home navigation retention / close final project / usable new-tab page');
+       results.push('PASS background cloud project sessions / independent editors / durable cloud close / lease release');
+       results.push('PASS mobile classic toolbar / tabs hidden / classic project opening / desktop tab return');
        results.push('PASS guest external startup / restored workspace / nested My Library projects / external editor Recent');
        results.push('PASS full-page linked startup / restored selected text and hybrid storage');
        results.push('PASS linked folder reconnect / review / local editor mode / save to local file and cloud');
@@ -945,6 +1211,7 @@ ${functions}
        results.push('PASS Database dictionary bulk action / 1501-paragraph staged save / editor reopen');
        results.push('PASS on-demand chapter loading / no adjacent folder reads / offline unavailable guard / cached offline navigation');
        results.push('PASS Database UI connect / create / same editor / server save / offline edit / startup restore / keyboard Ctrl+S / reconnect');
+       results.push('PASS single-paragraph chapter edit / Hindi vowel replacement / orphan mark rejection / virama deduplication / conjunct / IME input');
        results.push('PASS draft promotion / locked chapter / recovery autosave / review resume / atomic commit / discard / conflict recovery');
        results.push('PASS Naming/Facts UI add / description history / durable metadata queue / reopen / explicit delete tombstones');
        results.push('PASS dictionary metadata save / alias priority / reopen / explicit deletion');
@@ -994,6 +1261,6 @@ ${functions}
    frame.remove();
  }
  document.getElementById('result').textContent=results.join('\\n')+'\\nBROWSER_PASS';
-})().catch(e=>document.getElementById('result').textContent='BROWSER_FAIL '+e.stack);
+})().catch(e=>document.getElementById('result').textContent='BROWSER_FAIL '+JSON.stringify({name:e?.name,message:e?.message,stack:e?.stack,value:String(e)}));
 </script>`);
 console.log('Browser harness: tmp/storage-browser-test.html');

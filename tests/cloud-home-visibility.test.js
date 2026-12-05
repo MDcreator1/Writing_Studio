@@ -8,6 +8,7 @@ const source = fs.readFileSync(require.resolve('../assets/shared/js/06p-database
 test('Recent storage filters remain hidden for cloud accounts and guests', () => {
   const tabs = { hidden: true };
   const ctx = vm.createContext({
+    root:{},
     isHomePage: () => true, workspaceDirectoryHandle: null, homeSynced: false,
     homeConnection: { profile: { name: 'Admin' } },
     document: { getElementById: id => id === 'homeRecentStorageTabs' ? tabs : null }

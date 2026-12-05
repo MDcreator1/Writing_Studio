@@ -86,7 +86,7 @@ async function restoreLocalProject() {
   return restoreProjectFromWorkspaceFolder();
 }
 
-function clearActiveStoryState() {
+function clearActiveStoryState({preserveBrowserCache=false}={}) {
   isProjectDataLoading = false;
   setActiveProjectFolder(null);
   setActiveProjectTypeFolderName('');
@@ -113,6 +113,7 @@ function clearActiveStoryState() {
     window.lmAdvancedWordEditing.loadDictionaryPayload(null, { projectHandle: null });
   }
   lastSavedChapterHTML = '';
+  if(preserveBrowserCache)return;
   localStorage.removeItem(PROJECT_MANIFEST_KEY);
   localStorage.removeItem('lm_chapters');
   localStorage.removeItem(DRAFTS_STORAGE_KEY);
@@ -989,7 +990,7 @@ async function writeCurrentChapterToLocalFile() {
   await window.LmInitialRendering?.syncActiveDocumentData?.();
 }
 
-async function writeDraftToLocalFile(draftIndex, textValue) {
+async function writeDraftToLocalFile(draftIndex, textValue, options = {}) {
   if (!projectDirectoryHandle || !chapterDrafts[draftIndex]) return;
 
   const draft = chapterDrafts[draftIndex];
@@ -999,7 +1000,7 @@ async function writeDraftToLocalFile(draftIndex, textValue) {
 
   draft.contentHandle = fileHandle;
   await writeFileText(fileHandle, textValue);
-  await writeDraftsDataToProject();
+  await writeDraftsDataToProject(options);
   clearExplicitEditorDocumentEdit(draft);
 }
 
@@ -1014,9 +1015,9 @@ function documentTextWriteIsSafe(documentItem, textValue) {
   return !(knownWords > 0 || String(documentItem?._wordCountVerifiedSignature || '').length > 0);
 }
 
-async function writeCurrentDraftToLocalFile() {
-  await writeDraftToLocalFile(curDraft, getCleanEditorText());
-  await window.LmInitialRendering?.syncActiveDocumentData?.();
+async function writeCurrentDraftToLocalFile(options = {}) {
+  await writeDraftToLocalFile(curDraft, getCleanEditorText(),options);
+  if(!options.skipSnapshotSync)await window.LmInitialRendering?.syncActiveDocumentData?.();
 }
 
 async function writeChapterEditDraftToLocalFile(draftKey, textValue) {

@@ -3,6 +3,8 @@
 (function initializeDatabaseProfiles(root) {
   const KEY = 'lm_database_profiles_v1';
   const connections = new Map();
+  const resuming = new Map();
+  const sessionEpochs = new Map();
   const sessionKey = profile => 'lm_db_tab:' + JSON.stringify([profile.id,profile.baseUrl,profile.instanceId,profile.userId]);
   function list() {
     const value = JSON.parse(root.localStorage.getItem(KEY) || '[]');
@@ -11,11 +13,13 @@
   }
   async function connect({ id, name, baseUrl, token }) {
     const profileId = id || root.LmParagraphModel.newId();
+    const epoch=sessionEpochs.get(profileId)||0;
     const previous = list().find(profile => profile.id === profileId);
     if (previous && root.LmRemoteAdapter.normalizeUrl(baseUrl) !== previous.baseUrl) throw new Error('Use a new profile when changing the server URL.');
     const adapter = root.LmRemoteAdapter.create({ baseUrl, token });
     try {
       const identity = await adapter.connect(previous || {});
+      if(epoch!==(sessionEpochs.get(profileId)||0))throw new Error('The account was disconnected while connecting.');
       const profile = { id:profileId, name:String(name || previous?.name || 'Database'), baseUrl:root.LmRemoteAdapter.normalizeUrl(baseUrl), instanceId:identity.capabilities.instanceId, userId:identity.account.userId };
       const stored = list().filter(item => item.id !== profileId);
       stored.push(profile);
@@ -30,6 +34,11 @@
   }
   async function resume(id) {
     if(connections.has(id))return connections.get(id);
+    if(resuming.has(id))return resuming.get(id);
+    const task=resumeProfile(id);resuming.set(id,task);
+    try{return await task;}finally{if(resuming.get(id)===task)resuming.delete(id);}
+  }
+  async function resumeProfile(id) {
     const profile=list().find(item=>item.id===id);
     if(!profile)return null;
     let token;
@@ -45,6 +54,7 @@
     if(profile)try{root.sessionStorage?.removeItem(sessionKey(profile));}catch{}
   }
   function disconnect(id) {
+    sessionEpochs.set(id,(sessionEpochs.get(id)||0)+1);
     forgetSession(connections.get(id)?.profile||list().find(profile=>profile.id===id));
     connections.get(id)?.adapter.disconnect();
     connections.delete(id);

@@ -9,6 +9,7 @@ const source = read('assets/pages/story-novel-project-editor/js/01i-draft-promot
 async function scenario({ copy = false, active = 'draft', fail = '', selectedActive = false, changeProject = '' } = {}) {
   const disk = new Map([['a.txt', 'old'], ['b.txt', 'B'], ['c.txt', 'C']]);
   const events = [];
+  let readers=0,maxReaders=0;
   const originalProject = {};
   const context = vm.createContext({
     console: { warn() {} }, Date, Math,
@@ -33,19 +34,21 @@ async function scenario({ copy = false, active = 'draft', fail = '', selectedAct
     },
     syncActiveEditorDocumentFromEditor: () => { events.push('sync'); if (active === 'draft') context.chapterDrafts[0].content = 'latest'; },
     isDraftActive: () => active === 'draft', isChapterEditDraftActive: () => active === 'chapter-edit',
-    writeCurrentDraftToLocalFile: async () => {
+    writeCurrentDraftToLocalFile: async options => {
+      assert.equal(options.skipSnapshotSync,true);
       events.push('save-active'); if (fail === 'save') throw new Error('Permission denied');
       disk.set('a.txt', context.chapterDrafts[0].content);
       if (changeProject === 'save') context.projectDirectoryHandle = {};
     },
     writeActiveChapterEditDraftToLocalFile: async () => { events.push('save-edit'); disk.set('edit.txt', 'latest edit'); },
-    ensureDraftContentLoaded: async () => fail !== 'load',
+    ensureDraftContentLoaded: async () => {readers++;maxReaders=Math.max(maxReaders,readers);await new Promise(resolve=>setTimeout(resolve,1));readers--;return fail !== 'load';},
     captureNamingPromotionState: () => ({ drafts: context.chapterDrafts, naming: JSON.parse(JSON.stringify(context.namingData)) }),
     restoreNamingPromotionState: snapshot => { context.chapterDrafts = snapshot.drafts; context.namingData = snapshot.naming; events.push('rollback'); },
     clearSidebarSelections() {}, closeDraftActionsPanel() {}, persistProjectManifestSnapshot() {}, saveToStorage() {},
     loadEditor: async () => { events.push('paint'); if (fail === 'paint') throw new Error('Render failure'); },
     renderChapters() {}, renderActiveWorkspaceSidePanel() {}, updateChapterStatus() {}, setDraftBoxSaveIndicator() {}, showMiniReminder() {},
-    window: { LmNamingFileSafety: { commitPromotion: async (project, { documents, removePaths }) => {
+    window: { LmNamingFileSafety: { commitPromotion: async (project, { documents, removePaths,coalesceSnapshots }) => {
+      assert.equal(coalesceSnapshots,true);
       events.push('commit'); if (fail === 'commit') throw new Error('Disk disconnected');
       for (const file of documents) disk.set(file.path, file.text);
       for (const file of removePaths) disk.delete(file);
@@ -60,6 +63,8 @@ async function scenario({ copy = false, active = 'draft', fail = '', selectedAct
   const ids = selectedActive ? [0, 1] : [1, 2];
   vm.runInContext(`pendingDraftMerge = { project: projectDirectoryHandle, sources: ${JSON.stringify(ids.map(id => ({ id })))} };`, context);
   await context.confirmDraftMerge(copy);
+  assert.equal(readers,0,'all reads settle before rollback or completion');
+  if(events.includes('commit'))assert.equal(maxReaders,2,'selected source reads overlap');
   assert.equal(events.at(-1), 'hide', 'loader always closes');
   assert.equal(vm.runInContext('namingPromotionBusy', context), false, 'operation lock is released');
   if (!changeProject) assert.equal(context.isProjectDataLoading, false, 'loading state is restored');

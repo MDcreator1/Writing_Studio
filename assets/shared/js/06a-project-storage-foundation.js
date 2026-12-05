@@ -1352,7 +1352,7 @@ async function readDraftsDataFromProject() {
   localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(draftsForStorage(false)));
 }
 
-async function writeDraftsDataToProject() {
+async function writeDraftsDataToProject(options = {}) {
   if (!projectDirectoryHandle) return;
   chapterDrafts = normalizeDrafts(chapterDrafts);
   const draftsHandle = await getProjectFileHandle(PROJECT_DRAFTS_FILE, { create: true });
@@ -1360,7 +1360,7 @@ async function writeDraftsDataToProject() {
   await writeFileText(draftsHandle, draftsPayload);
   if (await readFileText(draftsHandle) !== draftsPayload) throw new Error('Draft metadata verification failed.');
   localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(draftsForStorage(false)));
-  await window.LmInitialRendering?.syncLeftPanelData?.();
+  if(!options.skipSnapshotSync)await window.LmInitialRendering?.syncLeftPanelData?.();
 }
 
 async function readTrashDraftsDataFromProject() {

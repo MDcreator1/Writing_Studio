@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const source=fs.readFileSync(require.resolve('../assets/shared/js/06b-workspace-restore-autosave.js'),'utf8');
-const restore=source.slice(source.indexOf('async function restoreLocalProject()'),source.indexOf('function clearActiveStoryState()'));
+const restore=source.slice(source.indexOf('async function restoreLocalProject()'),source.indexOf('function clearActiveStoryState('));
 
 function setup(){
   const project={name:'Selected project'};
@@ -87,4 +87,13 @@ test('storage route follows the opened folder and removes a previous project ide
   window.location.href='https://localhost/home.html';
   replaced=null;ctx.syncProjectStorageRoute(null);
   assert.equal(replaced,null);
+});
+
+
+test('closing a retained tab clears only its in-memory story and preserves other tabs browser cache',()=>{
+ const removed=[],ctx={setActiveProjectFolder(){},setActiveProjectTypeFolderName(){},normalizeNamingData:()=>({}),selectedTrashDraftIndexes:new Set(),window:{},localStorage:{removeItem:key=>removed.push(key)}};
+ for(const key of ['PROJECT_MANIFEST_KEY','DRAFTS_STORAGE_KEY','TRASH_DRAFTS_STORAGE_KEY','CHAPTER_EDIT_DRAFTS_STORAGE_KEY','NAMING_STORAGE_KEY','FACTS_STORAGE_KEY','PROJECT_FOLDER_KEY','PROJECT_TYPE_FOLDER_KEY'])ctx[key]=key;
+ vm.runInNewContext(source.slice(source.indexOf('function clearActiveStoryState('),source.indexOf('async function loadWorkspaceFolder(')),ctx);
+ ctx.clearActiveStoryState({preserveBrowserCache:true});assert.equal(removed.length,0);assert.equal(ctx.projectManifest,null);assert.deepEqual(Array.from(ctx.chapters),[]);
+ ctx.clearActiveStoryState();assert.ok(removed.includes('PROJECT_MANIFEST_KEY'));
 });

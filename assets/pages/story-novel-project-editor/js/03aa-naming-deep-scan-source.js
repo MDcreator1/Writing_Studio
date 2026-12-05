@@ -59,7 +59,10 @@
       const batch = jobs.slice(offset, offset + batchSize);
       await Promise.all(batch.map(async job => {
         try {
-          const source = await readDocumentSource(job.item, job.type, job.index, databaseProject);
+          const supplied=job.type==='chapter'?options.sourceTextByPath?.get(job.item.contentPath):undefined;
+          const source = typeof supplied==='string'
+            ?{text:scanText(supplied),contentHash:await window.LmInitialRendering?.sourceContentHash?.(supplied)}
+            :await readDocumentSource(job.item, job.type, job.index, databaseProject);
           job.textTarget[job.index] = source.text;
           job.hashTarget[job.index] = source.contentHash;
         } catch (error) {
@@ -102,6 +105,7 @@
     const chapterKeys = (Array.isArray(chapters) ? chapters : []).map(item => `${item.id}:${item.contentPath}`);
     const sourceIndex = options.sourceIndex || await buildTextIndex({
       includeDrafts: false,
+      sourceTextByPath:options.sourceTextByPath,
       tolerateReadErrors: true,
       onProgress: options.onProgress
     });

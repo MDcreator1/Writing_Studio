@@ -54,7 +54,7 @@
   }
 
   function isPrimaryDevanagariMatra(char) {
-    return DEVANAGARI_PRIMARY_MATRAS.has(char);
+    return DEVANAGARI_PRIMARY_MATRAS.has(char)||isDevanagariMatra(char)||['\u093A','\u093B','\u094E','\u094F'].includes(char);
   }
 
   function isSecondaryDevanagariMark(char) {
@@ -68,7 +68,7 @@
       char === DEVANAGARI_CHANDRABINDU ||
       char === DEVANAGARI_VISARGA ||
       DEVANAGARI_STRESS_SIGNS.has(char) ||
-      isDevanagariMatra(char);
+      isPrimaryDevanagariMatra(char);
   }
 
   function classifyHindiCodePoint(char) {
@@ -406,9 +406,9 @@
 
     return [
       cluster.base.char,
-      ...nuktaMarks,
+      ...new Set(nuktaMarks),
       nextMatra,
-      ...secondaryMarks,
+      ...new Set(secondaryMarks),
       ...otherMarks
     ].join('');
   }
@@ -441,6 +441,44 @@
       nextValue,
       nextCaretOffset: Math.max(cluster.start, Math.min(nextValue.length, nextCaretOffset))
     };
+  }
+
+  // Validate only newly entered text; never rewrite the story's existing text.
+  function logicalHindiInsertionPlan(value,start,end,data){
+    let text=value.slice(0,start)+value.slice(end),caret=start,accepted=false;
+    for(const char of String(data||'')){
+      if(!isDevanagariCombiningMark(char)){
+        text=text.slice(0,caret)+char+text.slice(caret);caret+=char.length;accepted=true;continue;
+      }
+      if(isPrimaryDevanagariMatra(char)){
+        const plan=logicalMatraReplacementPlan(text,caret,char);
+        if(plan){text=plan.nextValue;caret=plan.nextCaretOffset;accepted=true;}
+        continue;
+      }
+      const sequence=logicalInputSequence(text);
+      let baseIndex=sequence.findLastIndex(point=>point.end<=caret);
+      while(baseIndex>=0&&(isDevanagariCombiningMark(sequence[baseIndex].char)||DEVANAGARI_JOINERS.has(sequence[baseIndex].char)))baseIndex--;
+      const base=sequence[baseIndex];
+      if(!base||!isDevanagariBaseConsonant(base.char)&&!isDevanagariIndependentVowel(base.char))continue;
+      if((char===DEVANAGARI_VIRAMA||char===DEVANAGARI_NUKTA)&&!isDevanagariBaseConsonant(base.char))continue;
+      accepted=true;
+      let last=baseIndex+1;while(last<sequence.length&&!isMatraClusterBoundaryPoint(sequence[last]))last++;
+      const cluster=sequence.slice(baseIndex+1,last),clusterEnd=sequence[last-1]?.end||base.end;
+      let marks=cluster.map(point=>point.char);
+      if(char===DEVANAGARI_VIRAMA)marks=marks.filter(mark=>!isPrimaryDevanagariMatra(mark)&&mark!==DEVANAGARI_VIRAMA&&!DEVANAGARI_JOINERS.has(mark));
+      else if(char===DEVANAGARI_BINDU||char===DEVANAGARI_CHANDRABINDU)marks=marks.filter(mark=>mark!==DEVANAGARI_BINDU&&mark!==DEVANAGARI_CHANDRABINDU);
+      if(!marks.includes(char))marks.push(char);
+      // Nukta precedes vowel signs, virama precedes the remaining marks.
+      marks=[...new Set(marks)];
+      marks.sort((a,b)=>(a===DEVANAGARI_NUKTA?-2:a===DEVANAGARI_VIRAMA?-1:0)-(b===DEVANAGARI_NUKTA?-2:b===DEVANAGARI_VIRAMA?-1:0));
+      const replacement=base.char+marks.join('');
+      text=text.slice(0,base.start)+replacement+text.slice(clusterEnd);caret=base.start+replacement.length;
+    }
+    if(!accepted){text=value;caret=start;}
+    let from=0,to=value.length,nextTo=text.length;
+    while(from<to&&from<nextTo&&value[from]===text[from])from++;
+    while(to>from&&nextTo>from&&value[to-1]===text[nextTo-1]){to--;nextTo--;}
+    return {start:from,end:to,replacement:text.slice(from,nextTo),nextValue:text,nextCaretOffset:caret};
   }
 
   function editorTextNodes(editor) {
@@ -807,6 +845,7 @@
   }
 
   function handlePendingViramaInput(event, editor, state, options) {
+    if(event.cancelable===false)return false;
     if (event.defaultPrevented || shouldIgnoreEditorKey(event, state)) return false;
     if (event.inputType !== 'insertText' || event.data !== DEVANAGARI_VIRAMA) return false;
     if (typeof options.canEdit === 'function' && !options.canEdit()) return false;
@@ -814,11 +853,16 @@
     const selectionOffsets = currentSelectionTextOffsets(editor);
     if (!selectionOffsets) return false;
 
+    const value=editorLogicalText(editor);
+    const plan=logicalHindiInsertionPlan(value,selectionOffsets.start,selectionOffsets.end,DEVANAGARI_VIRAMA);
+
     event.preventDefault();
     event.stopImmediatePropagation?.();
     event.__lmHindiPendingVirama = true;
-    mutateEditorTextRange(editor, selectionOffsets.start, selectionOffsets.end, DEVANAGARI_VIRAMA);
-    const nextCaretOffset = selectionOffsets.start + DEVANAGARI_VIRAMA.length;
+    if(plan.nextValue===value)return true;
+    removePendingViramaBoundaryMarker(editor);
+    mutateEditorTextRange(editor, plan.start, plan.end, plan.replacement);
+    const nextCaretOffset = plan.nextCaretOffset;
     insertPendingViramaBoundaryMarker(editor, nextCaretOffset);
     const range = setEditorCaretAtTextOffset(editor, nextCaretOffset);
     setPendingViramaState(state, nextCaretOffset);
@@ -846,20 +890,22 @@
   }
 
   function handleLogicalMatraInput(event, editor, state, options) {
+    if(event.cancelable===false)return false;
     if (event.defaultPrevented || shouldIgnoreEditorKey(event, state)) return false;
-    if (event.inputType !== 'insertText' || !isPrimaryDevanagariMatra(event.data)) return false;
+    if (event.inputType !== 'insertText' || !event.data || ![...event.data].every(isDevanagariCombiningMark)) return false;
     if (typeof options.canEdit === 'function' && !options.canEdit()) return false;
 
-    const offset = currentCollapsedTextOffset(editor);
-    if (!Number.isFinite(offset)) return false;
+    const offsets = currentSelectionTextOffsets(editor);
+    if (!offsets) return false;
 
     const value = editorLogicalText(editor);
-    const plan = logicalMatraReplacementPlan(value, offset, event.data);
-    if (!plan) return false;
+    const plan = logicalHindiInsertionPlan(value, offsets.start, offsets.end, event.data);
 
     event.preventDefault();
     event.stopImmediatePropagation?.();
     event.__lmHindiLogicalMatra = true;
+    if(plan.nextValue===value)return true;
+    removePendingViramaBoundaryMarker(editor);
     mutateEditorTextRange(editor, plan.start, plan.end, plan.replacement);
     const range = setEditorCaretAtTextOffset(editor, plan.nextCaretOffset);
     clearPendingViramaState(state);
@@ -918,6 +964,27 @@
     return false;
   }
 
+  function repairInsertedHindiText(editor,before,options){
+    if(typeof before!=='string')return false;
+    const after=editorLogicalText(editor);
+    let start=0,end=before.length,afterEnd=after.length;
+    while(start<end&&start<afterEnd&&before[start]===after[start])start++;
+    while(end>start&&afterEnd>start&&before[end-1]===after[afterEnd-1]){end--;afterEnd--;}
+    const inserted=after.slice(start,afterEnd);
+    if(![...inserted].some(isDevanagariCombiningMark))return false;
+    const plan=logicalHindiInsertionPlan(before,start,end,inserted);
+    if(plan.nextValue===after)return false;
+    // Patch the changed range only, retaining inline nodes and other paragraphs.
+    let from=0,to=after.length,nextTo=plan.nextValue.length;
+    while(from<to&&from<nextTo&&after[from]===plan.nextValue[from])from++;
+    while(to>from&&nextTo>from&&after[to-1]===plan.nextValue[nextTo-1]){to--;nextTo--;}
+    removePendingViramaBoundaryMarker(editor);
+    mutateEditorTextRange(editor,from,to,plan.nextValue.slice(from,nextTo));
+    const range=setEditorCaretAtTextOffset(editor,plan.nextCaretOffset);
+    options.onLogicalEdit?.({editor,inputType:'insertText',range});
+    return true;
+  }
+
   function initHindiUnicodeEditing(editor, options = {}) {
     if (!editor || initializedEditors.has(editor)) return false;
     initializedEditors.add(editor);
@@ -925,13 +992,17 @@
     refreshEditorLogicalInputSequence(editor, state);
 
     editor.addEventListener('compositionstart', () => {
+      state.compositionBefore=editorLogicalText(editor);
+      state.pendingDependentInput=null;
       state.isComposing = true;
       clearPendingViramaState(state);
     });
 
     editor.addEventListener('compositionend', () => {
       state.isComposing = false;
+      const before=state.compositionBefore;state.compositionBefore=null;
       requestAnimationFrame(() => {
+        if(typeof options.canEdit!=='function'||options.canEdit())repairInsertedHindiText(editor,before,options);
         const normalized = normalizeEditorHindiTextNodes(editor);
         refreshEditorLogicalInputSequence(editor, state);
         options.onCompositionComplete?.({ editor, normalized });
@@ -940,10 +1011,15 @@
 
     editor.addEventListener('beforeinput', event => {
       handleLogicalBeforeInput(event, editor, state, options);
+      if(!state.isComposing&&!event.isComposing&&!event.defaultPrevented&&event.inputType==='insertText'&&[...String(event.data||'')].some(isDevanagariCombiningMark))
+        state.pendingDependentInput=editorLogicalText(editor);
+      else state.pendingDependentInput=null;
     }, true);
 
     editor.addEventListener('input', () => {
       if (!state.isComposing) {
+        const before=state.pendingDependentInput;state.pendingDependentInput=null;
+        if(typeof options.canEdit!=='function'||options.canEdit())repairInsertedHindiText(editor,before,options);
         if (Number.isFinite(state.pendingViramaOffset)) {
           const offset = currentCollapsedTextOffset(editor);
           if (Number.isFinite(offset) && offset !== state.pendingViramaOffset) {
@@ -1006,6 +1082,7 @@
     visualGraphemeSegments,
     visualGraphemeBoundaries,
     logicalMatraReplacementPlan,
+    logicalHindiInsertionPlan,
     logicalUnitBefore,
     logicalUnitAfter,
     refreshEditorLogicalInputSequence,

@@ -16,8 +16,9 @@ async function switchTrashDraft(index) {
   updateChapterStatus();
 }
 
-let partHoverPreview=null,partHoverAnchor=null,partHoverCloseTimer=null;
+let partHoverPreview=null,partHoverAnchor=null,partHoverCloseTimer=null,partHoverOpenTimer=null,partHoverPendingAnchor=null;
 function hidePartHoverPreview(){
+  clearTimeout(partHoverOpenTimer);partHoverPendingAnchor=null;
   clearTimeout(partHoverCloseTimer);partHoverAnchor=null;
   if(partHoverPreview)partHoverPreview.hidden=true;
 }
@@ -41,11 +42,19 @@ function showPartHoverPreview(header){
 document.addEventListener('pointerover',event=>{
   if(event.pointerType==='touch')return;
   const header=event.target.closest?.('.part-header[data-part-index]');
-  if(header&&header!==partHoverAnchor)showPartHoverPreview(header);
+  if(!header)return;
+  clearTimeout(partHoverCloseTimer);
+  if(header===partHoverAnchor||header===partHoverPendingAnchor)return;
+  hidePartHoverPreview();partHoverPendingAnchor=header;
+  partHoverOpenTimer=setTimeout(()=>{
+    partHoverPendingAnchor=null;
+    if(header.isConnected)showPartHoverPreview(header);
+  },450);
 });
 document.addEventListener('pointerout',event=>{
   const header=event.target.closest?.('.part-header[data-part-index]');
   if(!header||header.contains(event.relatedTarget)||partHoverPreview?.contains(event.relatedTarget))return;
+  clearTimeout(partHoverOpenTimer);partHoverPendingAnchor=null;
   partHoverCloseTimer=setTimeout(hidePartHoverPreview,120);
 });
 document.addEventListener('scroll',event=>{if(!partHoverPreview?.contains(event.target))hidePartHoverPreview();},true);
@@ -252,6 +261,14 @@ function cancelPartDetailsEdits() {
 function markPartDetailsEdited() {
   const saveButton = document.getElementById('partDetailsSaveBtn');
   if (!saveButton) return;
+  const panel=document.getElementById('partDetailsPanel');
+  const actions=saveButton.closest('.part-details-actions');
+  const actionSpace=()=>{
+    if(!actions||actions.hidden)return 0;
+    const style=getComputedStyle(actions),parentStyle=getComputedStyle(panel);
+    return actions.offsetHeight+(parseFloat(style.marginTop)||0)+(parseFloat(style.marginBottom)||0)+(parseFloat(parentStyle.rowGap)||0);
+  };
+  const previousSpace=actionSpace(),previousHeight=panel?.offsetHeight||0;
 
   const isEditing = ['partTitleSummary', 'partSynopsisSummary']
     .some(sectionId => document.getElementById(sectionId)?.classList.contains('is-editing'));
@@ -264,6 +281,15 @@ function markPartDetailsEdited() {
     button.hidden = isEditing || hasChanges;
   });
   saveButton.hidden = !hasChanges;
+  if(actions){
+    actions.hidden=![...actions.querySelectorAll('button')].some(button=>!button.hidden);
+    const difference=actionSpace()-previousSpace;
+    // The roomier panel has an explicit height. Remove the action row's space
+    // from that height as well, rather than letting the synopsis absorb it.
+    if(difference&&previousHeight&&panel.classList.contains('is-roomier')&&!panel.classList.contains('has-empty-synopsis')){
+      panel.style.setProperty('--part-details-expanded-height',`${Math.max(0,previousHeight+difference)}px`);
+    }
+  }
 }
 
 function openDraftActionsPanel(draftIndex, anchor = null) {

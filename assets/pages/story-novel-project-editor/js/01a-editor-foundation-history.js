@@ -277,7 +277,11 @@ function normalizePlainTextParagraphGapValue(value, paragraphGap) {
 
 function setPlainTextEditorValue(editor, value) {
   if (!editor) return;
-  editor.textContent = String(value || '').replace(/\r\n?/g, '\n');
+  const textValue=String(value || '').replace(/\r\n?/g, '\n');
+  if(typeof isChapterEditDraftActive==='function'&&isChapterEditDraftActive()){
+    const paragraph=document.createElement('p');paragraph.textContent=textValue;
+    editor.replaceChildren(paragraph);
+  }else editor.textContent=textValue;
   syncEditorPlaceholderState();
 }
 
@@ -323,7 +327,8 @@ function renderEditorDocumentContent(editor, documentItem, options = {}) {
   }
   const sourceText = editorHTMLToText(documentItem?.content || '');
   const canEdit = typeof canEditActiveDocument === 'function' ? canEditActiveDocument() : true;
-  const hasRichFormatting = canEdit && typeof editorContentHasRichFormatting === 'function' &&
+  const chapterEdit=typeof isChapterEditDraftActive==='function'&&isChapterEditDraftActive();
+  const hasRichFormatting = canEdit && !chapterEdit && typeof editorContentHasRichFormatting === 'function' &&
     editorContentHasRichFormatting(documentItem?.content || '');
   setEditorRenderMode(editor, canEdit ? (hasRichFormatting ? 'rich' : 'plain') : 'review');
   if (hasRichFormatting) {

@@ -1,0 +1,440 @@
+.app-top-bar:has(.project-tabs-strip:not([hidden]))>h1 {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 32%;
+}
+
+.project-tabs-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.recent-project-tabs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 1 auto;
+  width: max-content;
+  max-width: calc(100% - 34px);
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  padding: 3px 1px;
+  box-sizing: border-box;
+}
+
+.recent-project-tabs::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.project-tab-item {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  width: max-content;
+  min-width: 65px;
+  max-width: 220px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 10px);
+  background: color-mix(in srgb, var(--surface) 65%, transparent);
+  color: var(--muted);
+}
+
+.project-tab-item:hover,
+.project-tab-item.is-active {
+  color: var(--ink);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.recent-project-tab {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 32px;
+  padding: 6px 5px 6px 11px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.project-tab-item.is-active .recent-project-tab {
+  font-weight: 700;
+}
+
+.project-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-tab-close,
+.project-tab-add {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.project-tab-close {
+  margin-right: 3px;
+  font-size: 21px;
+  font-weight: 500;
+}
+
+.project-tab-close:hover,
+.project-tab-add:hover {
+  color: var(--ink);
+  background: var(--accent-soft);
+}
+
+.project-tab-close:disabled {
+  opacity: .4;
+  cursor: wait;
+}
+
+.project-tab-add {
+  border: 0;
+  width: 29px;
+  height: 29px;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.project-tab-item {
+  position: relative;
+}
+
+.project-tab-item:not(:last-child)>.recent-project-tab {
+  padding-right: 11px;
+}
+
+.project-tab-item:not(:last-child)>.project-tab-close {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.project-tab-item:not(:last-child):is(:hover, :focus-within)>.recent-project-tab {
+  padding-right: 31px;
+}
+
+.project-tab-item:not(:last-child):not(:hover):not(:focus-within)>.project-tab-close {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.recent-project-tab:focus-visible,
+.project-tab-close:focus-visible,
+.project-tab-add:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.recent-project-tab[aria-busy="true"]::before {
+  content: '';
+  flex: 0 0 10px;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border);
+  border-top-color: var(--accent);
+  animation: project-tab-spin .8s linear infinite;
+}
+
+.app-top-bar:has(.project-tabs-strip:not([hidden]))>.topbar-actions {
+  flex: 0 0 auto;
+  margin-left: 0;
+}
+
+.project-tab-frame {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--surface);
+}
+
+.project-tab-frame[hidden] {
+  display: none;
+}
+
+#myFolderLibrary.project-tab-picker {
+  position: fixed;
+  inset: var(--tab-picker-top, 50px) auto auto var(--tab-picker-left, 8px);
+  transform: none;
+  margin: 0;
+  width: min(300px, calc(100vw - 16px)) !important;
+  max-height: calc(100dvh - var(--tab-picker-top, 50px) - 8px);
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 83%, transparent);
+  color: var(--ink);
+  box-shadow: 0 8px 24px #0002, inset 0 1px 0 #ffffff22;
+  z-index: 10020;
+  -webkit-backdrop-filter: blur(18px) saturate(125%);
+  backdrop-filter: blur(18px) saturate(125%);
+}
+
+.project-tab-picker>header,
+.project-tab-picker .story-library-project-separator,
+.project-tab-picker .library-source-popover {
+  display: none !important;
+}
+
+.project-tab-picker>[role="alert"]:empty {
+  display: none;
+}
+
+#myFolderLibrary.project-tab-picker .story-library-list {
+  border-top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 55dvh;
+  overflow: auto;
+  padding: 0;
+  margin: 0;
+  scrollbar-width: none;
+}
+
+.project-tab-picker .story-library-list::-webkit-scrollbar {
+  display: none;
+}
+
+.project-tab-picker .story-library-action-row {
+  display: block;
+  margin: 0;
+  padding: 0;
+}
+
+.project-tab-picker .story-library-row-actions,
+.project-tab-picker .story-library-row-action,
+.project-tab-picker .story-library-story-btn>small,
+.project-tab-picker .library-source-icon {
+  display: none !important;
+}
+
+.project-tab-picker .story-library-story-btn {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 7px 10px;
+  margin: 0;
+  border: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  border-radius: 7px;
+  box-shadow: inset 0 1px 0 #ffffff12;
+  background: color-mix(in srgb, var(--accent-soft) 24%, transparent);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.project-tab-picker .story-library-story-btn:hover {
+  background: var(--accent-soft);
+}
+
+.project-tab-picker-actions {
+  display: flex;
+  flex-direction: row;
+  gap: 6px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border);
+}
+
+.project-tab-picker-actions .story-library-action {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  min-height: 36px;
+  padding: 8px 6px;
+  margin: 0;
+  border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent-soft) 85%, transparent);
+  box-shadow: inset 0 1px 0 #ffffff25;
+  color: var(--ink);
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.project-tab-picker-actions button:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+.project-tab-opening-status {
+  position: fixed;
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483001;
+  padding: 8px 15px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 4px 18px #0002;
+  font-size: 13px;
+  pointer-events: none;
+}
+
+#myFolderLibrary:not(.project-tab-picker) .project-tab-picker-actions {
+  display: none;
+}
+
+@keyframes project-tab-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media(max-width:940px) {
+  .app-top-bar:has(.project-tabs-strip:not([hidden])) {
+    gap: 5px;
+  }
+
+  .app-top-bar:has(.project-tabs-strip:not([hidden]))>h1 {
+    max-width: 25%;
+  }
+
+  .project-tabs-strip {
+    gap: 3px;
+  }
+
+  .project-tab-item {
+    max-width: 150px;
+  }
+
+  .recent-project-tab {
+    min-height: 28px;
+    padding: 5px 3px 5px 8px;
+    font-size: 11px;
+  }
+
+  .project-tab-close {
+    width: 20px;
+    height: 22px;
+    margin-right: 2px;
+  }
+
+  .project-tab-add {
+    width: 25px;
+    height: 25px;
+  }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  .recent-project-tab[aria-busy="true"]::before {
+    animation: none;
+  }
+}
+
+.project-tabs-strip[hidden] {
+  display: none !important;
+}
+
+.project-tab-picker-actions .story-library-action:not(:disabled):hover {
+  background: color-mix(in srgb, var(--accent-soft) 85%, transparent);
+  border-color: var(--accent);
+}
+
+/* My Library reserves room for source icons and row actions. The tab picker
+   hides those controls and gives that space back to the project name. */
+#myFolderLibrary.project-tab-picker .story-library-list .story-library-action-row>.story-library-story-btn,
+#myFolderLibrary.project-tab-picker .story-library-list>.story-library-story-btn {
+  padding: 7px 8px;
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+}
+
+#myFolderLibrary.project-tab-picker .project-library-loading {
+  width: 100%;
+  padding: 0;
+  margin: 0;
+}
+
+#myFolderLibrary.project-tab-picker .project-library-skeleton-stack {
+  gap: 2px;
+}
+
+#myFolderLibrary.project-tab-picker .project-library-skeleton-row {
+  min-height: 32px;
+  height: 32px;
+  padding: 7px 8px;
+  gap: 0;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  background: color-mix(in srgb, var(--accent-soft) 24%, transparent);
+}
+
+#myFolderLibrary.project-tab-picker .project-library-skeleton-icon,
+#myFolderLibrary.project-tab-picker .project-library-skeleton-meta {
+  display: none;
+}
+
+#myFolderLibrary.project-tab-picker .project-library-skeleton-copy {
+  display: block;
+}
+
+#myFolderLibrary.project-tab-picker .project-library-skeleton-title {
+  height: 11px;
+}
+
+#myFolderLibrary.project-tab-picker {
+  background: color-mix(in srgb, var(--surface) 18%, transparent);
+  background-image: none;
+  -webkit-backdrop-filter: blur(12px) saturate(20%);
+  backdrop-filter: blur(12px) saturate(20%);
+}
+
+#myFolderLibrary.project-tab-picker .story-library-list,
+#myFolderLibrary.project-tab-picker .story-library-action-row {
+  background: transparent;
+}
+
+#myFolderLibrary.project-tab-picker .story-library-story-btn {
+  font-family: var(--ui-font);
+  font-size: var(--font-size-md, 13px);
+  font-weight: 700;
+}
+
+#myFolderLibrary.project-tab-picker .library-project-open-status {
+  display: none;
+}

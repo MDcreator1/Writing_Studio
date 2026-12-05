@@ -1526,9 +1526,10 @@
     newsDeskState.currentArticleId = stored.currentArticleId;
     newsDeskState.wordTarget = stored.wordTarget;
     renderAll();
-    try{if(!await window.LmDatabasePanel?.restoreSelectedLocalProject?.()&&!await restoreDatabaseNews())await restoreNewsWorkspace();}
+    try{if(!window.lmProjectTabsSkipBaseRestore&&!await window.LmDatabasePanel?.restoreSelectedLocalProject?.()&&!await restoreDatabaseNews())await restoreNewsWorkspace();}
     catch(error){
       databaseNewsUnavailable=true;
+      window.lmProjectTabStartup={error:error.message};
       applyNewsDeskState(normalizeState({articles:[createArticle()]}));
       renderAll();
       const headline=document.getElementById('newsHeadline');
@@ -1536,6 +1537,7 @@
       document.getElementById('newsBodyEditor')?.setAttribute('contenteditable','false');
       showNewsToast(error.message);
     }
+    if(!databaseNewsUnavailable)window.lmProjectTabStartup={ready:true};
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape') closeNewsdeskSidebarMenu();
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
@@ -1551,7 +1553,15 @@
     document.addEventListener('pointerup', handleNewsToolDockPointerUp);
   }
   window.saveNewsArticle = saveNewsArticle;
+  window.prepareNewsProjectSwitch=async()=>{
+    if(databaseNewsUnavailable)throw new Error('Reconnect the current project before switching.');
+    if(newsDeskState.isSaving)throw new Error('Wait for the current article save to finish.');
+    captureCurrentArticle();
+    if(newsDatabase){await stageDatabaseNews(newsDatabase);await syncDatabaseNews(newsDatabase);}
+    else{writeLocalNewsState();await writeWorkspaceNewsState();}
+  };
   window.LmNewsDatabaseEditor=Object.freeze({
+    async disposeProjectTab(){clearTimeout(newsDeskState.saveTimer);await leaveDatabaseNews();},
     open:openDatabaseNews,leave:leaveDatabaseNews,active:()=>Boolean(newsDatabase),sync:syncDatabaseNews,
     current:()=>newsDatabase?{profileId:newsDatabase.connection.profile.id,projectId:newsDatabase.projectId,sessionLost:!!newsDatabase.sessionLost}:null
   });

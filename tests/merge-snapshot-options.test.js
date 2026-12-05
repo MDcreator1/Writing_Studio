@@ -1,0 +1,9 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const storage=fs.readFileSync('assets/shared/js/06a-project-storage-foundation.js','utf8'),saving=fs.readFileSync('assets/shared/js/06b-workspace-restore-autosave.js','utf8');
+const code=storage.slice(storage.indexOf('async function writeDraftsDataToProject('),storage.indexOf('async function readTrashDraftsDataFromProject('))+saving.slice(saving.indexOf('async function writeDraftToLocalFile('),saving.indexOf('function documentTextWriteIsSafe('))+saving.slice(saving.indexOf('async function writeCurrentDraftToLocalFile('),saving.indexOf('async function writeChapterEditDraftToLocalFile('));
+for(const skipSnapshotSync of [false,true])test('draft save keeps verified metadata durable with snapshot deferral '+skipSnapshotSync,async()=>{
+ const snapshots=[],files=new Map(),draft={contentPath:'draft.txt'},s={projectDirectoryHandle:{},chapterDrafts:[draft],curDraft:0,PROJECT_DRAFTS_FILE:'drafts.json',DRAFTS_STORAGE_KEY:'drafts',
+ normalizeDrafts:v=>v,draftsForStorage:()=>[{contentPath:'draft.txt'}],getProjectFileHandle:async name=>({name}),writeFileText:async(handle,text)=>files.set(handle.name,text),readFileText:async handle=>files.get(handle.name),localStorage:{setItem(){}},documentTextWriteIsSafe:()=>true,clearExplicitEditorDocumentEdit(){},getCleanEditorText:()=> 'Latest edit',window:{LmInitialRendering:{syncLeftPanelData:async()=>snapshots.push('left'),syncActiveDocumentData:async()=>snapshots.push('active')}}};
+ vm.runInNewContext(code,s);if(skipSnapshotSync)await s.writeCurrentDraftToLocalFile({skipSnapshotSync:true});else await s.writeCurrentDraftToLocalFile();
+ assert.equal(files.get('draft.txt'),'Latest edit');assert.equal(JSON.parse(files.get('drafts.json')).drafts.length,1);assert.equal(snapshots.length,skipSnapshotSync?0:2);
+});

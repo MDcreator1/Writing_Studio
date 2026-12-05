@@ -406,6 +406,7 @@ function rememberAccountRecentProject(connection,project) {
     // A linked folder and its cloud project are one recent item.
     const unique=rows.filter(row=>!entry.cloudId||row.cloudId!==entry.cloudId);
     localStorage.setItem(key,JSON.stringify([entry,...unique].slice(0,7)));
+    window.requestProjectTabsRefresh?.();
     if(entry.cloudId||entry.source==='cloud'){
       const pending=JSON.parse(localStorage.getItem(key+':pending')||'[]');
       const item={id:entry.cloudId||entry.id,linked:entry.linked,lastOpenedAt:entry.lastOpenedAt};
@@ -453,7 +454,7 @@ function synchronizeAccountRecentProjects(connection) {
     const pendingIds=new Set(JSON.parse(localStorage.getItem(key+':pending')||'[]').map(row=>row.id));
     const rows=[...remote.filter(row=>!pendingIds.has(row.cloudId)),...cached.filter(row=>row.source==='local'&&!row.cloudId||pendingIds.has(row.cloudId||row.id))]
       .sort((a,b)=>Date.parse(b.lastOpenedAt)-Date.parse(a.lastOpenedAt)).slice(0,7);
-    localStorage.setItem(key,JSON.stringify(rows));return rows;
+    localStorage.setItem(key,JSON.stringify(rows));window.requestProjectTabsRefresh?.();return rows;
   });
   accountRecentTasks.set(key,task);
   void task.finally(()=>{if(accountRecentTasks.get(key)===task)accountRecentTasks.delete(key);}).catch(()=>{});
@@ -883,11 +884,14 @@ function warmLocalExternalLibrary() {
   }
 }
 
+let projectTabLocalSessionChoice;
 function hasLocalProjectSessionChoice() {
+  if(window.LmProjectTabsHost&&projectTabLocalSessionChoice!==undefined)return projectTabLocalSessionChoice;
   try { return window.sessionStorage?.getItem('lm_local_workspace_only') === 'true'; } catch { return false; }
 }
 
 function setLocalProjectSession(enabled) {
+  projectTabLocalSessionChoice=Boolean(enabled);
   try { window.sessionStorage?.setItem('lm_local_workspace_only',enabled?'true':'false'); } catch {}
 }
 
@@ -896,6 +900,7 @@ function isLocalOnlyProjectSession() {
   const query=new URLSearchParams(window.location?.search||'');
   if(query.has('databaseProfile')||query.has('databaseProject')||window.LmDatabaseEditor?.active()||window.LmNewsDatabaseEditor?.active())return false;
   if(hasLocalProjectSessionChoice()||window.LmDatabasePanel?.homeLocalOnly?.())return true;
+  if(window.LmProjectTabsHost&&projectTabLocalSessionChoice===false)return false;
   try { if(window.sessionStorage?.getItem('lm_local_workspace_only')==='false')return false; } catch {}
   return !window.LmDatabasePanel?.homeConnection?.();
 }
@@ -996,6 +1001,7 @@ async function writeProjectHistoryEntries(entries,options={}) {
     try { await writeBrowserProjectHistoryEntries(entries,options); }
     catch (error) { console.warn('Could not cache project library metadata:', error); }
   } else await writeBrowserProjectHistoryEntries(entries,options);
+  if(typeof window!=='undefined')window.requestProjectTabsRefresh?.();
 }
 
 async function removeOpenedProjectFromRecent(id, { fromLibrary = false } = {}) {
@@ -1259,6 +1265,8 @@ async function finishProjectLibraryOpen(project, manifest) {
   } catch (error) {
     console.warn('Could not save recent projects:', error);
     if(typeof showMiniReminder==='function')showMiniReminder('Project opened, but its library entry could not be saved: '+error.message);
+  } finally {
+    window.requestProjectTabsRefresh?.();
   }
 }
 
@@ -1577,7 +1585,7 @@ async function appendExternalProjects(list,connection,options={}){
 }
 
 let folderLibraryRequest = 0;
-async function showMyFolderLibrary() {
+async function showMyFolderLibrary({tabPicker=false}={}) {
   const panel = document.getElementById('myFolderLibrary');
   if (!panel || panel.open) return;
   const request = ++folderLibraryRequest;
@@ -1593,10 +1601,10 @@ async function showMyFolderLibrary() {
   }
   closeStoryLibraryPanel();
   closeHomeRecentProjectsPanel();
-  panel.showModal();
+  if(tabPicker)panel.show();else panel.showModal();
   panel.addEventListener('close', () => document.getElementById('storyLibraryBtn')?.focus(), { once: true });
   alert.textContent = '';
-  showProjectListLoading(list);
+  showProjectListLoading(list,tabPicker?'tab-picker':'library');
   try {
   const connection=await monitorProjectOpenStep('Library: checking the saved cloud connection', () => projectLibraryConnection({includeCloudLibrary:true})).catch(error=>{
     alert.textContent='Cloud connection: '+error.message;return null;
@@ -1920,10 +1928,13 @@ async function openProjectFromLibrary(resolveProject, {throwErrors=false,continu
   }
   const ownsOpening=!projectOpenPending;
   projectOpenPending = true;
-  showAppLoader(text().loadingProject);
+  if(!window.LmProjectTabsHost?.shouldIntercept(window)||continuation)showAppLoader(text().loadingProject);
   try {
     const project = await resolveProject();
     if (!project) return;
+    if(!project.projectTabBootstrap&&!continuation&&window.LmProjectTabsHost?.shouldIntercept(window)){
+      return await window.LmProjectTabsHost.openLocal(window,project);
+    }
     project.accountConnection=project.accountConnection||(typeof recentProjectsConnection==='function'?await recentProjectsConnection():null);
     if(project.accountConnection&&project.askCloudUpload){
       const known=(await findAccountRecentFolders(project.accountConnection,project.handle))[0];

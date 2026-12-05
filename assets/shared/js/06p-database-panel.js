@@ -122,6 +122,7 @@
     updateHomeStorage();
   }
   function updateHomeStorage(){
+    root.requestProjectTabsRefresh?.();
     if(!isHomePage())return;
     const library=document.getElementById('storyLibraryBtn');
     if(library)library.hidden=!(workspaceDirectoryHandle||homeConnection);
@@ -243,6 +244,9 @@
   }
   let projectOpening=null;
   async function openHomeProject(id,type,connection=homeConnection,options={}){
+    if(!options.projectTabBootstrap&&!options.libraryContinuation&&root.LmProjectTabsHost?.shouldIntercept(root)){
+      return root.LmProjectTabsHost.openCloud(root,id,type,connection,options);
+    }
     if(projectOpening)return projectOpening;
     const library=document.getElementById('myFolderLibrary');
     const status=library?.open?library.querySelector('[role="alert"]'):null;
@@ -1384,6 +1388,7 @@
   root.openDatabaseConnectionPanel=openCloudLogin;
   root.LmDatabasePanel=Object.freeze({restoreSelectedLocalProject,restoreLinkedProject,projectLinkModes,assertProjectFolderLinked,makeProjectCloudOnly,enableLinkedFolderSession(connection){root.setLocalProjectSession?.(false);localStorage.removeItem(localOnlyKey(connection.profile));},open,settingsHtml,loadAdminSettings,homeProjects,openHomeProject,
     homeConnection:()=>homeConnection,homeSynced:()=>homeSynced,homeLocalOnly,updateHomeStorage,disconnectHome,openHomeProfile,openHomeFolder,
+    async stopProjectTabSync(){const running=[...folderSessions.values()].map(session=>session.task).filter(Boolean);await Promise.all(running);stopFolderSync();},
     async restoreHomeCloud(){
       homeConnection=await root.LmDatabaseProfiles.currentSession();
       updateHomeStorage();
