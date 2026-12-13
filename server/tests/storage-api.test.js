@@ -14,12 +14,22 @@ let schemaCreated = false;
 const owner = randomUUID(), outsider = randomUUID(), viewer = randomUUID();
 const projectId = randomUUID(), documentId = randomUUID(), firstId = randomUUID(), lastId = randomUUID();
 let queue = Promise.resolve();
+let failStagedMarker = false;
+function checkedQuery(client) {
+  return { query(sql, params) {
+    if (failStagedMarker && sql.startsWith('UPDATE staged_batches SET committed=true')) {
+      failStagedMarker = false;
+      throw new Error('Fixture marker failure after commit');
+    }
+    return !params && sql.includes(';') && typeof client.exec === 'function' ? client.exec(sql) : client.query(sql,params);
+  } };
+}
 const database = { async withClient(action) {
   if (live) {
     const client = await db.connect();
-    try { return await action(client); } finally { client.release(); }
+    try { return await action(checkedQuery(client)); } finally { client.release(); }
   }
-  const client = { query: (sql, params) => !params && sql.includes(';') ? db.exec(sql) : db.query(sql,params) };
+  const client = checkedQuery(db);
   const task = queue.then(() => action(client)); queue = task.catch(() => {}); return task;
 }};
 const token = 'test-owner-token-only';
@@ -263,11 +273,15 @@ test('admin opens and edits another user project, moderates accounts and transfe
   const writerId = (await request('/me',{auth:writerToken})).data.userId;
   const id = randomUUID();
   assert.equal((await post('/projects',{id,title:'Moderation example',type:'story',language:'en'},writerToken)).status,201);
+  assert.equal((await post('/workspace/project-links',{id,cloudOnly:true},writerToken)).status,200);
+  assert.equal((await post('/workspace/recent-projects',{action:'open',id,linked:true},writerToken)).status,200);
   assert.equal((await request('/admin/users',{auth:writerToken})).status,403);
   assert.equal((await request('/projects',{auth})).data.projects.some(project=>project.id===id),true);
   assert.equal((await request('/projects',{auth:'outsider-token'})).data.projects.some(project=>project.id===id),false);
   assert.equal((await request('/projects/'+id+'/manifest',{auth})).status,200);
   assert.equal((await post('/projects/'+id+'/operations',batch([{type:'project.update',title:'Admin edit',baseRevision:0}]))).status,200);
+  const lease = {sessionId:randomUUID(),deviceName:'Writer device'};
+  assert.equal((await post('/projects/'+id+'/session/acquire',lease,writerToken)).data.acquired,true);
   assert.equal((await post('/admin/projects/'+id,{action:'block'})).status,200);
   assert.equal((await request('/projects',{auth})).data.projects.some(project=>project.id===id),true);
   assert.equal((await request('/projects',{auth:writerToken})).data.projects.some(project=>project.id===id),false);
@@ -276,6 +290,11 @@ test('admin opens and edits another user project, moderates accounts and transfe
   assert.equal((await request('/me',{auth:writerToken})).status,401);
   assert.equal((await request('/admin/users',{auth})).data.projects.find(project=>project.id===id).orphan,true);
   assert.equal((await post('/admin/projects/'+id,{action:'transfer',userId:adminId})).status,200);
+  const transferredLease = await db.query('SELECT expires_at FROM project_sessions WHERE project_id=$1',[id]);
+  assert.equal(new Date(transferredLease.rows[0].expires_at).getTime(),0);
+  assert.equal((await post('/admin/projects/'+id,{action:'unblock'})).status,200);
+  assert.equal((await request('/workspace/project-links',{auth})).data.projects.find(row=>row.id===id).cloudOnly,true);
+  assert.equal((await db.query('SELECT count(*) AS count FROM account_recent_projects WHERE project_id=$1 AND owner_id=$2',[id,writerId])).rows[0].count.toString(),'0');
   assert.equal((await request('/admin/users',{auth})).data.projects.find(project=>project.id===id).orphan,false);
   assert.equal((await post('/admin/projects/'+id,{action:'delete'})).status,200);
   assert.equal((await request('/admin/users',{auth})).data.projects.some(project=>project.id===id),false);
@@ -334,8 +353,25 @@ test('project sessions fence writes, takeover, release and expiry without losing
   assert.equal((await request(upload,{method:'POST',body:{digest:createHash('sha256').update(content).digest('hex'),totalBytes:Buffer.byteLength(content),chunkCount:1}})).status,200);
   assert.equal((await request(upload+'/chunks/0',{method:'POST',body:{content}})).status,200);
   assert.equal((await request(upload+'/commit',{method:'POST',sessionId:a})).status,423);
-  assert.equal((await request(upload+'/commit',{method:'POST',sessionId:b})).status,200);
+  failStagedMarker = true;
+  assert.equal((await request(upload+'/commit',{method:'POST',sessionId:b})).status,500);
+  assert.equal((await session('takeover',a)).status,200);
+  const retry = await request(upload+'/commit',{method:'POST',sessionId:b});
+  assert.equal(retry.status,200);
+  assert.equal(retry.data.revision,latest.project.revision+1);
+  assert.equal((await request('/projects/'+id+'/manifest')).data.project.revision,latest.project.revision+1);
+  assert.equal(Number((await db.query('SELECT count(*) AS count FROM staged_chunks WHERE project_id=$1',[id])).rows[0].count),0);
 
+});
+
+test('a managed session loses access when its account row disappears', async () => {
+  const response = await request('/register',{method:'POST',auth:null,body:{username:'missing-account-fixture',password:'fixture-password-123'}});
+  assert.equal(response.status,201);
+  const auth = response.data.token;
+  const identity = await request('/me',{auth});
+  assert.equal(identity.status,200);
+  await db.query('DELETE FROM cloud_accounts WHERE user_id=$1',[identity.data.userId]);
+  assert.equal((await request('/me',{auth})).status,403);
 });
 
 test('chapter titles validate against the final batch and reject real duplicates atomically',async()=>{

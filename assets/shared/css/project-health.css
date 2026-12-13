@@ -1,0 +1,55 @@
+dialog.project-health[open] {
+  position:fixed;
+  inset:0;
+  margin:auto;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  width:min(540px,94vw);
+  height:fit-content;
+  max-height:88dvh;
+  box-sizing:border-box;
+  padding:18px;
+  overflow:auto;
+  color:var(--ink);
+}
+.project-health :is(h2,p) { margin:0; overflow-wrap:anywhere; }
+.project-health .health-list { overflow:auto; text-align:left; min-height:0; }
+.project-health .health-list>div {
+  padding:10px 0;
+  border-top:1px solid color-mix(in srgb,var(--ink) 14%,transparent);
+  font-size:14px;
+  overflow-wrap:anywhere;
+}
+.project-health .story-library-action, #myFolderLibrary .health-folder {
+  width:auto;
+  margin:3px;
+  padding:6px 10px;
+  font:inherit;
+  font-size:13px;
+  font-weight:600;
+  color:var(--ink);
+  border:1px solid color-mix(in srgb,var(--ink) 16%,transparent);
+  border-radius:9px;
+  background:color-mix(in srgb,var(--ink) 6%,transparent);
+  cursor:pointer;
+}
+.project-health .story-library-action:hover,#myFolderLibrary .health-folder:hover {
+  background:color-mix(in srgb,var(--ink) 13%,transparent);
+}
+#myFolderLibrary .health-folder { margin-inline-start:auto; }
+#myFolderLibrary .health-folder[hidden] { display:none; }
+#myFolderLibrary .health-check { font-size:12px; flex-basis:46px; width:46px; }
+#myFolderLibrary:not(.project-tab-picker) .story-library-action-row:has(.health-check) {
+  display:flex;
+  flex-wrap:wrap;
+}
+#myFolderLibrary:not(.project-tab-picker) .story-library-action-row:has(.health-check) .story-library-row-actions {
+  position:static;
+  transform:none;
+  margin-left:auto;
+}
+#myFolderLibrary:not(.project-tab-picker) .story-library-action-row:has(.health-check) .story-library-story-btn {
+  padding-right:6px;
+  min-width:min(120px,100%);
+}

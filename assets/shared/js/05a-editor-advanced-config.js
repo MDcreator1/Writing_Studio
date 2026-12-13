@@ -240,19 +240,26 @@ function lmEditorAdvancedCopy(item) {
   return copy ? { label: copy[0], work: copy[1], up: copy[2], down: copy[3] } : item;
 }
 
+function lmEditorStoredNumber(value) {
+  if (typeof value !== 'number' && !(typeof value === 'string' && value.trim())) return undefined;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : undefined;
+}
+
 function lmEditorAdvancedStored() {
   let stored = {};
   try { stored = JSON.parse(localStorage.getItem(LM_EDITOR_ADVANCED_SETTINGS_KEY) || '{}') || {}; }
   catch { stored = {}; }
+  if (typeof stored !== 'object' || Array.isArray(stored)) stored = {};
 
   if (typeof projectManifest !== 'undefined' && projectManifest?.globalTextFormatting) {
     const pf = projectManifest.globalTextFormatting;
     return {
       ...stored,
-      globalFontSize: pf.globalFontSize ?? pf.fontSize ?? stored.globalFontSize ?? 16,
-      globalLineSpacing: pf.globalLineSpacing ?? pf.lineHeight ?? stored.globalLineSpacing ?? 0,
-      globalParagraphGap: pf.globalParagraphGap ?? pf.paragraphGap ?? stored.globalParagraphGap ?? 1,
-      reviewModeMargin: pf.reviewModeMargin ?? pf.paragraphMargin ?? stored.reviewModeMargin ?? 0,
+      globalFontSize: lmEditorStoredNumber(pf.globalFontSize) ?? lmEditorStoredNumber(pf.fontSize) ?? lmEditorStoredNumber(stored.globalFontSize) ?? 16,
+      globalLineSpacing: lmEditorStoredNumber(pf.globalLineSpacing) ?? lmEditorStoredNumber(pf.lineHeight) ?? lmEditorStoredNumber(stored.globalLineSpacing) ?? 0,
+      globalParagraphGap: lmEditorStoredNumber(pf.globalParagraphGap) ?? lmEditorStoredNumber(pf.paragraphGap) ?? lmEditorStoredNumber(stored.globalParagraphGap) ?? 1,
+      reviewModeMargin: lmEditorStoredNumber(pf.reviewModeMargin) ?? lmEditorStoredNumber(pf.paragraphMargin) ?? lmEditorStoredNumber(stored.reviewModeMargin) ?? 0,
       globalAlignment: pf.globalAlignment ?? pf.alignment ?? stored.globalAlignment ?? 'justify',
       globalFontFamily: pf.globalFontFamily ?? pf.fontFamily ?? stored.globalFontFamily ?? (typeof EDITOR_FONT_FAMILIES !== 'undefined' ? EDITOR_FONT_FAMILIES[0] : 'Lora')
     };
@@ -265,8 +272,8 @@ document.documentElement.style.setProperty('--editor-padding-bottom', lmEditorAd
 function lmEditorAdvancedDefinition(key) { return LM_EDITOR_ADVANCED_SCHEMA.find(item => item.key === key); }
 function lmEditorAdvancedNumber(key, fallback) {
   const definition = lmEditorAdvancedDefinition(key);
-  const stored = Number(lmEditorAdvancedStored()[key]);
-  const base = Number.isFinite(stored) ? stored : Number(fallback ?? definition?.value ?? 0);
+  const stored = lmEditorStoredNumber(lmEditorAdvancedStored()[key]);
+  const base = stored ?? Number(fallback ?? definition?.value ?? 0);
   return Math.max(definition?.min ?? -Infinity, Math.min(definition?.max ?? Infinity, base));
 }
 function lmEditorAdvancedBoolean(key, fallback = false) {
@@ -914,7 +921,7 @@ function checkAdvancedEditorSettingsDirty() {
 
 let advancedEditorAdmin = false;
 async function openAdvancedEditorSettings() {
-  advancedEditorAdmin = (await window.LmDatabaseProfiles?.currentSession())?.role === 'admin';
+  advancedEditorAdmin = !window.hasLocalProjectSessionChoice?.() && (await window.LmDatabaseProfiles?.currentSession())?.role === 'admin';
   if(!advancedEditorAdmin && activeAdvancedEditorSettingsTopSection==='developer')activeAdvancedEditorSettingsTopSection='global';
   if (typeof editorAutoScrollAvailable === 'function' && !editorAutoScrollAvailable() &&
       activeAdvancedEditorSettingsTopSection === 'autoscroll') activeAdvancedEditorSettingsTopSection = 'global';
@@ -1495,8 +1502,12 @@ async function runAdvancedAutoScrollApplyGlobally() {
   }
 }
 
+function isProtectedStudioDatabase(name) {
+  return name === 'lekhak-manch-project' || String(name).startsWith('lekhak-sync-working');
+}
+
 function deleteAdvancedSettingsIndexedDB(name) {
-  if (String(name).startsWith('lekhak-sync-working')) return Promise.reject(new Error('Working edits and recovery data cannot be deleted as cache.'));
+  if (isProtectedStudioDatabase(name)) return Promise.reject(new Error('Folder connections, working edits and recovery data cannot be deleted as cache.'));
   return new Promise((resolve, reject) => {
     if (!window.indexedDB || !name) {
       resolve(false);
@@ -1516,18 +1527,20 @@ function deleteAdvancedSettingsIndexedDB(name) {
 }
 
 async function studioIndexedDBNames() {
-  const names = new Set(['lekhak-manch-project', 'lm-advanced-word-editing']);
+  const names = new Set(['lm-advanced-word-editing']);
   if (typeof window.indexedDB?.databases === 'function') {
     const databases = await window.indexedDB.databases();
     databases.forEach(database => {
       const name = String(database?.name || '');
-      if (name.startsWith('lm-') || name.startsWith('lm_') || name.startsWith('lekhak-manch')) names.add(name);
+      if (!isProtectedStudioDatabase(name) &&
+          (name.startsWith('lm-') || name.startsWith('lm_') || name.startsWith('lekhak-manch'))) names.add(name);
     });
   }
   return [...names];
 }
 
 window.runResetActiveProjectBrowserCache = async function runResetActiveProjectBrowserCache() {
+  const isCurrent = captureEditorSaveOwner({ document: false });
   try { await window.LmEditorWorkingCopy?.assertCacheResetSafe?.(); }
   catch (error) { notifyAdvancedSettings(error.message, 'error'); return; }
   const database = window.LmDatabaseEditor?.active();
@@ -1535,8 +1548,11 @@ window.runResetActiveProjectBrowserCache = async function runResetActiveProjectB
   if (!confirmed) return;
 
   try {
+    await window.LmEditorWorkingCopy?.assertCacheResetSafe?.();
+    assertEditorSaveOwner(isCurrent);
     if (database) {
       await window.LmDatabaseEditor.refreshProject();
+      assertEditorSaveOwner(isCurrent);
       notifyAdvancedSettings('Project data refreshed from Database.', 'success');
       return;
     }
@@ -1547,8 +1563,6 @@ window.runResetActiveProjectBrowserCache = async function runResetActiveProjectB
       if (
         key.startsWith('lm_active_editor_state:') ||
         key.startsWith('lm_project_details_cache_') ||
-        key === 'lm_naming_data' ||
-        key === 'lm_chapter_drafts' ||
         key === 'lm_trash_drafts' ||
         key === 'lm_chapter_edit_drafts' ||
         key === 'lm_story_facts'
@@ -1556,57 +1570,66 @@ window.runResetActiveProjectBrowserCache = async function runResetActiveProjectB
         keysToRemove.push(key);
       }
     }
+    const folder = projectDirectoryHandle;
+    if (!folder) throw new Error('Open a project folder before reloading its cache.');
+    const dictionary = await readWordEditingDataFromProject(folder, { strict: true });
+    assertEditorSaveOwner(isCurrent);
+    await readDraftsDataFromProject();
+    assertEditorSaveOwner(isCurrent);
+    await readNamingDataFromProject();
+    assertEditorSaveOwner(isCurrent);
+    if (window.lmAdvancedWordEditing?.hasPendingSave?.()) throw new Error('Wait for pending dictionary changes to save, then retry.');
     keysToRemove.forEach(k => localStorage.removeItem(k));
-
-    if (typeof readDraftsDataFromProject === 'function') {
-      readDraftsDataFromProject().catch(() => {});
-    }
-    if (typeof readNamingDataFromProject === 'function') {
-      readNamingDataFromProject().catch(() => {});
-    }
-    if (typeof readWordEditingDataFromProject === 'function') {
-      readWordEditingDataFromProject().catch(() => {});
-    }
+    window.lmAdvancedWordEditing?.loadDictionaryPayload(dictionary, { projectHandle: folder });
     notifyAdvancedSettings('Project browser cache reset & re-synced from disk files', 'success');
   } catch (err) {
     console.error('Error resetting project browser cache:', err);
-    notifyAdvancedSettings('कैश रीसेट के दौरान एक त्रुटि हुई: ' + err.message, 'error');
+    notifyAdvancedSettings('Project cache reload failed. Check folder access and retry: ' + err.message, 'error');
   }
 };
 
 window.runResetWordEditingBrowserCache = async function runResetWordEditingBrowserCache() {
+  const isCurrent = captureEditorSaveOwner({ document: false });
   const database = window.LmDatabaseEditor?.active();
   const confirmed = await requestAdvancedSettingsDecision({ title: 'Reset word dictionary cache?', message: database ? 'Replacement rules Database से दोबारा लोड होंगे।' : 'Story_Word_Editing.json से replacement rules दोबारा load किए जाएंगे।', actions: [{ value: false, label: 'Cancel' }, { value: true, label: 'Re-sync Dictionary', tone: 'danger' }] });
   if (!confirmed) return;
 
   try {
+    assertEditorSaveOwner(isCurrent);
+    if (window.lmAdvancedWordEditing?.hasPendingSave?.()) throw new Error('Wait for pending dictionary changes to save, then retry.');
     if (database) {
       await window.LmDatabaseEditor.refreshProject();
+      assertEditorSaveOwner(isCurrent);
       window.lmAdvancedWordEditing?.loadDictionaryPayload(window.LmDatabaseEditor.dictionaryPayload());
       notifyAdvancedSettings('Word Editing dictionary refreshed from Database.', 'success');
       return;
     }
+    const folder = projectDirectoryHandle;
+    if (!folder) throw new Error('Open a project folder before reloading the dictionary.');
+    const dictionary = await readWordEditingDataFromProject(folder, { strict: true });
+    assertEditorSaveOwner(isCurrent);
+    if (window.lmAdvancedWordEditing?.hasPendingSave?.()) throw new Error('Wait for pending dictionary changes to save, then retry.');
     if (window.indexedDB) {
       await deleteAdvancedSettingsIndexedDB('lm-advanced-word-editing');
     }
+    assertEditorSaveOwner(isCurrent);
     localStorage.removeItem('lm_advanced_word_editing_dictionary_v1');
-    if (typeof readWordEditingDataFromProject === 'function') {
-      readWordEditingDataFromProject().catch(() => {});
-    }
+    window.lmAdvancedWordEditing?.loadDictionaryPayload(dictionary, { projectHandle: folder });
     notifyAdvancedSettings('Word Editing dictionary cache cleared & re-synced', 'success');
   } catch (err) {
     console.error('Error resetting word editing cache:', err);
-    notifyAdvancedSettings('त्रुटि: ' + err.message, 'error');
+    notifyAdvancedSettings('Dictionary reload failed. Check folder access and retry: ' + err.message, 'error');
   }
 };
 
 window.runResetAllStudioBrowserCaches = async function runResetAllStudioBrowserCaches() {
   try { await window.LmEditorWorkingCopy?.assertCacheResetSafe?.(); }
   catch (error) { notifyAdvancedSettings(error.message, 'error'); return; }
-  const confirmed = await requestAdvancedSettingsDecision({ title: 'Reset all studio browser storage?', message: 'सभी Lekhak Manch browser settings और caches हटेंगे। Disk files सुरक्षित रहेंगी और page refresh होगा।', actions: [{ value: false, label: 'Cancel' }, { value: true, label: 'Reset Everything', tone: 'danger' }] });
+  const confirmed = await requestAdvancedSettingsDecision({ title: 'Reset studio settings and caches?', message: 'Browser settings और caches हटेंगे। Disk files, folder connections और recovery records सुरक्षित रहेंगे। Page refresh होगा।', actions: [{ value: false, label: 'Cancel' }, { value: true, label: 'Reset Caches', tone: 'danger' }] });
   if (!confirmed) return;
 
   try {
+    await window.LmEditorWorkingCopy?.assertCacheResetSafe?.();
     const lmKeys = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);

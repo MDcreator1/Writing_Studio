@@ -933,6 +933,7 @@ function editorContentHasRichFormatting(content = '') {
 }
 
 function editorDocumentRichContentForStorage(documentItem) {
+  if(window.LmLocalMarkdown?.isDocument(documentItem))return '';
   if (!documentItem || typeof documentItem !== 'object') return '';
   const content = String(documentItem.content || '');
   if (documentItem._contentLoadState === 'loaded' || content) {
@@ -1168,13 +1169,9 @@ function normalizeNamingData(data = { schemaVersion: 2 }) {
             : isOrphanEntry || isUndefinedEntry
               ? draftTitle
               : chapters[chapterIndex ?? curChap]?.title || '');
-        const primaryNameKey = String(entry.name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
-        const similarNames = [...new Map(
-          (Array.isArray(entry.similarNames) ? entry.similarNames : Array.isArray(entry.aliases) ? entry.aliases : [])
-            .map(value => String(value || '').trim().replace(/\s+/g, ' '))
-            .filter(value => value && value.toLocaleLowerCase() !== primaryNameKey)
-            .map(value => [value.toLocaleLowerCase(), value])
-        ).values()];
+        const similarNames = normalizeNamingAliases(
+          Array.isArray(entry.similarNames) ? entry.similarNames : entry.aliases, entry.name
+        );
 
         return {
           ...entry,
@@ -1312,16 +1309,20 @@ function normalizeDescriptionForComparison(value) {
   return String(value ?? '').replace(/\r\n?/g, '\n').trim();
 }
 
+function namingAliasIdentity(value) {
+  return String(value || '').trim().replace(/\s+/g, ' ').normalize('NFC').toLocaleLowerCase();
+}
+
 function normalizeNamingAliases(values, name) {
-  const primary = String(name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  const primary = namingAliasIdentity(name);
   return [...new Map((Array.isArray(values) ? values : []).map(value => String(value || '').trim().replace(/\s+/g, ' '))
-    .filter(value => value && value.toLocaleLowerCase() !== primary).map(value => [value.toLocaleLowerCase(), value])).values()];
+    .filter(value => value && namingAliasIdentity(value) !== primary).map(value => [namingAliasIdentity(value), value])).values()];
 }
 
 function applyNamingEntryEdit(entry, next, editedBy = null) {
   const aliases = normalizeNamingAliases(next.similarNames, next.name);
   const descriptionChanged = normalizeDescriptionForComparison(entry.description) !== normalizeDescriptionForComparison(next.description);
-  const aliasKeys = values => normalizeNamingAliases(values, next.name).map(value => value.toLocaleLowerCase()).sort();
+  const aliasKeys = values => normalizeNamingAliases(values, next.name).map(namingAliasIdentity).sort();
   const changed = descriptionChanged || entry.name !== next.name || entry.categoryId !== next.categoryId ||
     JSON.stringify(aliasKeys(entry.similarNames)) !== JSON.stringify(aliasKeys(aliases));
   if (!changed) return false;

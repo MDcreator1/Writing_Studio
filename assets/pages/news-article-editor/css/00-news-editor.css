@@ -1398,8 +1398,18 @@ body.newsdesk-focus-mode .newsdesk-editor-shell {
 }
 
 @media (max-width: 860px) {
+  body[data-page="news-editor"] #top-bar {
+    flex-wrap: wrap;
+  }
+
+  body[data-page="news-editor"] .topbar-actions {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .newsdesk-page {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     overflow-y: auto;
     scrollbar-width: none;
   }
@@ -1418,7 +1428,7 @@ body.newsdesk-focus-mode .newsdesk-editor-shell {
   }
 
   .newsdesk-toolbar {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .newsdesk-toolbar-meta {

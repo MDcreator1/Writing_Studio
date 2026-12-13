@@ -1287,7 +1287,7 @@ function saveNamingEntry() {
   const descriptionInput = document.getElementById('namingDescriptionInp');
   const name = nameInput.value.trim();
   if (!name || !activeNamingCategoryId) return;
-  const similarNames = activeNamingSimilarNames.filter(alias => alias.toLocaleLowerCase() !== normalizeSimilarNameValue(name).toLocaleLowerCase());
+  const similarNames = normalizeNamingAliases(activeNamingSimilarNames, name);
 
   const editingEntry = namingData.entries.find(entry => entry.id === activeEditingNamingEntryId);
   if (editingEntry) {

@@ -105,20 +105,17 @@
   let homeConnection=null;
   let homeSynced=false;
   const localOnlyKey=profile=>folderKey(profile)+':without-sync';
-  function homeLocalOnly(){
-    return Boolean(homeConnection && localStorage.getItem(localOnlyKey(homeConnection.profile))==='true');
-  }
-  async function continueWithoutFolderSync(handle, connection){
-    if(connection!==homeConnection)throw new Error('The account changed. Choose the folder again.');
-    const running=[...folderSessions.values()].map(session=>session.task).filter(Boolean);
-    stopFolderSync();
-    await Promise.allSettled(running);
-    if(connection!==homeConnection)throw new Error('The account changed. Choose the folder again.');
-    localStorage.setItem(localOnlyKey(connection.profile),'true');
-    homeSynced=false;
-    await loadWorkspaceFolder(handle);
+  // The workspace is a device-local browsing preference. Only individual projects sync.
+  function homeLocalOnly(){return false;}
+  async function browseAccountFolder(handle,connection){
+    if(!connection||connection!==homeConnection)throw new Error('The account changed. Choose the folder again.');
+    if(!await verifyProjectPermission(handle,true))throw new Error('Folder access is required.');
+    if(connection!==homeConnection)return;
     await saveStoredDirectoryHandle(handle,localOnlyKey(connection.profile)+':workspace');
     localStorage.removeItem(folderKey(connection.profile)+':workspace-detached');
+    if(connection!==homeConnection)return;
+    workspaceDirectoryHandle=handle;
+    root.setLocalProjectSession?.(false);
     updateHomeStorage();
   }
   function updateHomeStorage(){
@@ -136,7 +133,7 @@
     const folder=document.getElementById('projectBtn');
     if(folder){
       folder.hidden=!active;
-      const label=homeConnection?(homeSynced?'Change synced folder':'Link local folder'):'Open workspace folder';
+      const label=workspaceDirectoryHandle?'Change local folder':'Open workspace folder';
       folder.title=label;folder.setAttribute('aria-label',label);
     }
     const tabs=document.getElementById('homeRecentStorageTabs');
@@ -145,13 +142,14 @@
   async function clearHomeFolder(){
     workspaceDirectoryHandle=null;
     clearActiveStoryState();
-    await deleteStoredDirectoryHandle(WORKSPACE_HANDLE_KEY);
+    if(!homeConnection)await deleteStoredDirectoryHandle(WORKSPACE_HANDLE_KEY);
     await deleteStoredDirectoryHandle(PROJECT_HANDLE_KEY);
     localStorage.removeItem(WORKSPACE_FOLDER_KEY);
     localStorage.removeItem(PROJECT_MODE_KEY);
     updateHomeStorage();
   }
   async function disconnectHome(){
+    await root.LmProjectTabsHost?.closeAll?.();
     setHomeMenuStatus();
     const active=homeConnection;
     const running=[...folderSessions.values()].map(session=>session.task).filter(Boolean);
@@ -159,10 +157,11 @@
     await Promise.allSettled(running);
     if(active?.role)await active.adapter.request('/logout',{method:'POST'}).catch(()=>{});
     if(active)root.LmDatabaseProfiles.disconnect(active.profile.id);
+    await clearHomeFolder();
     homeConnection=null;
     homeSynced=false;
     root.setLocalProjectSession?.(true);
-    await clearHomeFolder();
+    updateHomeStorage();
     closeStoryLibraryPanel();
     closeHomeRecentProjectsPanel();
     closeStoryInfoModal();
@@ -339,6 +338,7 @@
   async function restoreLinkedProject(){
     const query=new URLSearchParams(location.search);
     if(!query.has('linkedProject'))return false;
+    if(root.hasLocalProjectSessionChoice?.())throw new Error('Sign in to open this linked project.');
     const id=query.get('linkedProject'),profileId=query.get('linkedProfile');
     const connection=await root.LmDatabaseProfiles.resume(profileId);
     if(!connection)throw new Error('Sign in to the linked cloud account from Home, then reopen this project.');
@@ -350,9 +350,10 @@
     const id=query.get('localProject');
     if(!id)return false;
     const profileId=query.get('localProfile');
+    if(profileId&&root.hasLocalProjectSessionChoice?.())throw new Error('Sign in to open this account project.');
     const connection=profileId?await root.LmDatabaseProfiles.resume(profileId):null;
     if(profileId&&!connection)throw new Error('Sign in to the project account from Home, then reopen this local project.');
-    const handle=await readStoredDirectoryHandle('local-library-handle:'+id);
+    const handle=connection&&root.readAccountHandle?await root.readAccountHandle(connection,id):await readStoredDirectoryHandle('local-library-handle:'+id);
     if(!handle)throw new Error('The selected local folder is unavailable. Reconnect this project from Home.');
     if(!await verifyProjectPermission(handle,false))throw new Error('Folder access is required. Reopen this project from Home to allow access.');
     const selection=JSON.parse(root.sessionStorage.getItem('lm_local_project_selection:'+id)||'null');
@@ -389,7 +390,7 @@
     const folderPanel=element('div','',{'aria-label':'Folder sync'});
     dialog.append(history,folderPanel);
     let connection=null,store=null,workspace=null,busy=false;
-    let folderRenderKey='',pendingFolderHandle=null;
+    let folderRenderKey='';
     async function action(operation){
       if(busy)return;busy=true;status.textContent='Working…';
       const controls=[...dialog.querySelectorAll('button,input,select')].map(node=>[node,node.disabled]);controls.forEach(([node])=>{node.disabled=true;});
@@ -476,19 +477,6 @@
         folderPanel.append(details);
       }
     }
-    function startFolderSync(handle,id=folderKey(connection.profile)){
-      const session={id,handle,connection,engine:root.LmFolderSync.create(handle,connection),render:renderFolder,
-        progress:message=>{if(busy && status.isConnected)status.textContent=message;}};
-      folderSessions.set(id,session);
-      folderSession=session;
-      if(!folderTimer)folderTimer=setInterval(async()=>{
-        if([...folderSessions.values()].some(item=>item.task))return;
-        for(const item of folderSessions.values()){
-          if(Date.now()>=(item.retryAt||0))await runFolderSync(item).catch(()=>{});
-        }
-      },15000);
-      return session;
-    }
     select.addEventListener('change',()=>{
       const profile=root.LmDatabaseProfiles.list().find(item=>item.id===select.value);
       name.value=profile?.name||'';url.value=profile?.baseUrl||'';token.value='';
@@ -542,7 +530,7 @@
     button('Connect / Test',async()=>{
       connection=await root.LmDatabaseProfiles.connect({id:select.value||undefined,name:name.value,baseUrl:url.value,token:token.value});
       root.setLocalProjectSession?.(false);
-      const localBefore=isHomePage()?workspaceDirectoryHandle:null;
+
       if(isHomePage()){
         homeConnection=connection;
         homeSynced=false;
@@ -550,211 +538,12 @@
       if(folderSession && folderSession.connection!==connection){stopFolderSync();renderFolder();}
       token.value='';store?.close();store=await root.LmWorkingStore.open();workspace=root.LmRemoteWorkspace.create({connection,store});
       renderHistory();select.value=connection.profile.id;await list();
-      if(isHomePage() && root.LmFolderSync){
-        const key=folderKey(connection.profile);
-        const ids=JSON.parse(localStorage.getItem(key+':projects')||'[]');
-        const savedRoot=await readStoredDirectoryHandle(key+':workspace');
-        const handles=[];
-        for(const id of ids.length?ids:[key]){
-          const saved=await readStoredDirectoryHandle(id);
-          if(saved)handles.push({id,saved});
-        }
-        if(savedRoot||handles.length){
-          await clearHomeFolder();
-          pendingLinkedWorkspace=savedRoot;
-          pendingLinkedFolders=handles;
-          await resumeLinkedFolders(false);
-        }else if(localBefore){
-          if(root.confirm('Sync the open local workspace with the database? Cancel closes the folder.')){
-            pendingWorkspace=localBefore;
-            await chooseProjectFolder(localBefore);
-          }else await clearHomeFolder();
-        }else{
-          offerFolderSync.hidden=false;
-        }
+      if(isHomePage()){
+        workspaceDirectoryHandle=null;
+        await restoreCloudFolder(connection);
         updateHomeStorage();
-
       }
     });
-    let pendingWorkspace=null,pendingLinkedWorkspace=null,pendingLinkedFolders=[];
-    let offerFolderSync,allowLinkedFolders,acceptPickedFolder;
-    async function resumeLinkedFolders(request){
-      const canAccess=async handle=>verifyProjectPermission(handle,request);
-      const handles=[];
-      if(pendingLinkedWorkspace&&!await canAccess(pendingLinkedWorkspace)){
-        allowLinkedFolders.hidden=false;return;
-      }
-      for(const item of pendingLinkedFolders){
-        if(!await canAccess(item.saved)){allowLinkedFolders.hidden=false;return;}
-        handles.push(item);
-      }
-      if(pendingLinkedWorkspace)await loadWorkspaceFolder(pendingLinkedWorkspace);
-      for(const {id,saved} of handles)startFolderSync(saved,id);
-      homeSynced=true;
-      allowLinkedFolders.hidden=true;
-      updateHomeStorage();
-    }
-    if(isHomePage() && root.LmFolderSync){
-      offerFolderSync=element('p','Choose a local folder to sync with this account, or continue working in the cloud.');
-      offerFolderSync.hidden=true;
-      dialog.append(offerFolderSync);
-      allowLinkedFolders=button('Allow Synced Folders',async()=>resumeLinkedFolders(true));
-      allowLinkedFolders.hidden=true;
-      const projectChoices=element('div','',{class:'folder-upload-choices','aria-label':'Projects in selected folder'});
-      folderPanel.after(projectChoices);
-      async function chooseProjectFolder(handle){
-        projectChoices.replaceChildren();
-        try{
-          await handle.getFileHandle('Chapters_info.json');
-        }catch(error){
-          if(error.name!=='NotFoundError')throw error;
-          const candidates=[];
-          for await(const child of handle.values()){
-            if(child.kind!=='directory')continue;
-            try{
-              await child.getFileHandle('Chapters_info.json');
-              candidates.push({category:'Local',child});
-            }catch(error){if(error.name!=='NotFoundError')throw error;}
-          }
-          for(const category of ['Novels','Stories','News Articles']){
-            let directory;
-            try{directory=await handle.getDirectoryHandle(category);}
-            catch(error){if(error.name==='NotFoundError')continue;throw error;}
-            for await(const child of directory.values()){
-              if(child.kind!=='directory')continue;
-              try{await child.getFileHandle('Chapters_info.json');}
-              catch(error){if(error.name==='NotFoundError')continue;throw error;}
-              candidates.push({category,child});
-            }
-          }
-          pendingWorkspace=handle;
-          if(!candidates.length){
-            await activateSyncedWorkspace(handle);
-            status.textContent='Empty workspace connected. Choose storage when creating a new project.';
-            return;
-          }
-          const selectedConnection=connection;
-          const choices=candidates.map(({category,child})=>{
-            const label=element('label');
-            const checkbox=element('input','',{type:'checkbox',role:'switch','aria-label':'Upload '+child.name});
-            checkbox.checked=true;
-            const copy=element('span','',{class:'folder-upload-project-copy'});
-            copy.append(element('span',category,{class:'folder-upload-project-type'}),element('strong',child.name));
-            const toggle=element('span','',{class:'folder-upload-switch','aria-hidden':'true'});
-            label.append(copy,checkbox,toggle);
-            projectChoices.append(label);
-            return {checkbox,child};
-          });
-          const continueLocal=element('button','Continue Without Sync',{type:'button'});
-          const upload=element('button','Upload Selected Projects',{type:'button'});
-          function updateCount(){
-            const selected=choices.filter(({checkbox})=>checkbox.checked).length;
-            upload.disabled=!selected;
-            upload.textContent=selected===choices.length?'Upload All':'Upload Selected Projects';
-          }
-          continueLocal.onclick=()=>void action(async()=>{
-            if(connection!==selectedConnection)throw new Error('The connection changed. Choose the folder again.');
-            await continueWithoutFolderSync(handle,selectedConnection);
-            dialog.close();
-            await renderHomeRecentProjectsPanel('local');
-          });
-          choices.forEach(({checkbox})=>checkbox.addEventListener('change',updateCount));
-          upload.onclick=()=>void action(async()=>{
-            if(connection!==selectedConnection)throw new Error('The connection changed. Choose the folder again.');
-            const selected=choices.filter(({checkbox})=>checkbox.checked);
-            if(!root.confirm(selected.length+' projects will be linked and uploaded to this account. Continue?'))return;
-            const failures=[];
-            let completed=0;
-            for(const {child} of selected){
-              status.textContent=(completed+failures.length+1)+' / '+selected.length+' · '+child.name;
-              try{
-                const result=await linkFolder(child,{confirmed:true,refresh:false});
-                if(result.conflicts.length)failures.push(child.name+' — sync conflict');
-                else completed++;
-              }catch(error){failures.push(child.name+' — '+error.message);if(error.status===429)break;}
-            }
-            await list();
-            status.textContent=completed+' / '+selected.length+' projects linked. '+failures.join(' · ');
-          });
-          const actions=element('div','',{class:'folder-upload-actions'});
-          upload.classList.add('lm-app-panel-primary');
-          actions.append(upload,continueLocal);
-          projectChoices.append(actions);
-          updateCount();
-          status.textContent='Choose which projects to upload from this workspace.';
-          return;
-        }
-        await linkFolder(handle);
-      }
-      async function activateSyncedWorkspace(handle){
-        localStorage.removeItem(localOnlyKey(connection.profile));
-        root.setLocalProjectSession?.(false);
-        await loadWorkspaceFolder(handle);
-        root.setLocalProjectSession?.(false);
-        await saveStoredDirectoryHandle(handle,folderKey(connection.profile)+':workspace');
-        localStorage.removeItem(folderKey(connection.profile)+':workspace-detached');
-        if(connection.capabilities?.schemaVersion>=6)
-          await connection.adapter.request('/workspace/folder',{method:'POST',body:{path:handle.name}});
-        homeSynced=true;
-        updateHomeStorage();
-      }
-      async function linkFolder(handle,{confirmed=false,refresh=true}={}){
-        const engine=root.LmFolderSync.create(handle,connection);
-        const existing=await engine.readLink();
-        const preview=await engine.preview();
-        const names=preview.documents.map(item=>item.title+' — '+item.path);
-        if(!confirmed&&!root.confirm((existing?'Enable sync for this folder?':'Upload the first copy of this folder to the database?')+
-          '\n\n'+connection.profile.name+' · '+(preview.manifest.title||handle.name)+' · '+names.length+' documents\n'+names.slice(0,20).join('\n')+
-          (names.length>20?'\n…':'')))return;
-        const key=folderKey(connection.profile);
-        if(prefill?.folder && pendingWorkspace && workspaceDirectoryHandle && workspaceDirectoryHandle!==pendingWorkspace){
-          const running=[...folderSessions.values()].map(session=>session.task).filter(Boolean);
-          stopFolderSync();
-          await Promise.allSettled(running);
-          localStorage.removeItem(key+':projects');
-        }
-        localStorage.removeItem(localOnlyKey(connection.profile));
-        const initial=startFolderSync(handle);
-        const result=await runFolderSync(initial,{linkNew:true});
-        const id=key+':'+result.projectId;
-        await saveStoredDirectoryHandle(handle,id);
-        const ids=JSON.parse(localStorage.getItem(key+':projects')||'[]');
-        localStorage.setItem(key+':projects',JSON.stringify([...new Set([...ids,id])]));
-        folderSessions.delete(initial.id);
-        initial.id=id;
-        folderSessions.set(id,initial);
-        if(pendingWorkspace&&(!homeSynced||workspaceDirectoryHandle!==pendingWorkspace))await activateSyncedWorkspace(pendingWorkspace);
-        else{homeSynced=true;updateHomeStorage();}
-        if(refresh)await list();
-        status.textContent=result.conflicts.length?'Review the sync conflicts.':'Folder connected. Sync runs automatically while Home is open.';
-        return result;
-      }
-      const allowFolder=button('Allow Folder Editing',async()=>{
-        const handle=pendingFolderHandle;
-        if(!connection||!handle)throw new Error('Choose a project folder first.');
-        if(await handle.requestPermission({mode:'readwrite'})!=='granted')throw new Error('Folder editing permission was not granted.');
-        pendingFolderHandle=null;allowFolder.hidden=true;
-        await chooseProjectFolder(handle);
-      });
-      allowFolder.hidden=true;
-      acceptPickedFolder=async handle=>{
-        if(!connection)throw new Error('Connect to the database first.');
-        if(homeSynced&&!prefill?.folder)throw new Error('Use the Home folder button to change the synced workspace.');
-        if(!root.showDirectoryPicker)throw new Error('Use Chrome or Edge on a computer for folder sync.');
-        pendingFolderHandle=null;allowFolder.hidden=true;
-        if(!(await verifyProjectPermission(handle,false))){
-          pendingFolderHandle=handle;allowFolder.hidden=false;
-          status.textContent='Allow folder editing to continue.';return;
-        }
-        await chooseProjectFolder(handle);
-      };
-      button('Connect Project Folder to Database',async()=>acceptPickedFolder(await root.showDirectoryPicker({mode:'readwrite'})));
-      button('Sync Folder Now',async()=>{
-        if(!folderSession)throw new Error('Connect a project folder first.');
-        for(const session of folderSessions.values())await runFolderSync(session);
-        status.textContent='Folder sync checked.';
-      });
-    }
     if(!isHomePage()){
     const projectTitle=input('New project name');projectTitle.maxLength=300;
     const projectType=element('select','',{'aria-label':'Project type'});
@@ -795,30 +584,6 @@
     dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
     document.body.append(dialog);dialog.focus();
     if(folderSession){folderSession.render=renderFolder;renderFolder();}
-    if(prefill?.authenticated && homeConnection && isHomePage()){
-      connection=homeConnection;
-      for(const field of [name,url,token])field.parentElement.hidden=true;
-      select.hidden=true;history.hidden=true;
-      for(const node of dialog.querySelectorAll('button'))if(node.textContent==='Connect / Test')node.hidden=true;
-      const heading=dialog.querySelector('h2');
-      heading.textContent='Choose projects to sync';
-      dialog.setAttribute('aria-label','Choose projects to sync');
-      heading.nextElementSibling.hidden=true;
-      if(prefill.folder){
-        dialog.classList.add('folder-upload-panel');
-        status.remove();
-        const uploadPanel=dialog;
-        const closeUpload=element('button','',{type:'button',class:'folder-upload-close','aria-label':'Close upload panel',title:'Close'});
-        closeUpload.innerHTML=typeof lmIcon==='function'?lmIcon('close'):'×';
-        closeUpload.onclick=()=>{if(!busy)uploadPanel.close();};
-        uploadPanel.append(closeUpload);
-        for(const node of uploadPanel.querySelectorAll('button'))if(node.textContent==='Close')node.remove();
-        for(const node of dialog.querySelectorAll('button')){
-          if(['Connect Project Folder to Database','Open Cached Project','Choose Local Folder','Disconnect','Sync Folder Now'].includes(node.textContent))node.hidden=true;
-        }
-        void action(()=>acceptPickedFolder(prefill.folder));
-      }
-    }
   }
   function settingsHtml(index,active){
     return `<section class="advanced-developer-settings-section" data-advanced-developer-section="${index}" ${active?'':'hidden'}>
@@ -826,161 +591,44 @@
       <div class="advanced-editor-settings-list" data-cloud-admin-settings></div>
     </section>`;
   }
-  async function restoreCloudFolder(connection,container){
-    if(!isHomePage())return false;
-    if(localStorage.getItem(folderKey(connection.profile)+':workspace-detached')==='true')return false;
-    if(localStorage.getItem(localOnlyKey(connection.profile))==='true'){
-      const local=await readStoredDirectoryHandle(localOnlyKey(connection.profile)+':workspace');
-      if(local&&await verifyProjectPermission(local,false))await loadWorkspaceFolder(local);
-      homeSynced=false;
-      updateHomeStorage();
-      return false;
-    }
-    if(homeSynced){container?.remove();return true;}
+  async function accountWorkspace(connection){
     const key=folderKey(connection.profile);
-    let handle=await readStoredDirectoryHandle(key+':workspace');
-    const ids=JSON.parse(localStorage.getItem(key+':projects')||'[]');
-    if(!handle)handle=await readStoredDirectoryHandle(ids[0]||key);
-    const hint=connection.capabilities?.schemaVersion>=6
-      ?(await connection.adapter.request('/workspace/folder')).path:null;
-    if(!handle&&!hint)return;
-    async function activate(selected){
-      await loadWorkspaceFolder(selected);
-      await saveStoredDirectoryHandle(selected,key+':workspace');
-      if(!hint&&connection.capabilities?.schemaVersion>=6)
-        await connection.adapter.request('/workspace/folder',{method:'POST',body:{path:selected.name}});
-      for(const id of ids.length?ids:[key]){
-        const saved=await readStoredDirectoryHandle(id);
-        if(saved&&await verifyProjectPermission(saved,false))
-          folderSessions.set(id,{id,handle:saved,connection,engine:root.LmFolderSync.create(saved,connection)});
-      }
-      folderSession=[...folderSessions.values()].at(-1)||null;
-      if(!folderTimer)folderTimer=setInterval(async()=>{
-        if([...folderSessions.values()].some(item=>item.task))return;
-        for(const item of folderSessions.values()){
-          if(Date.now()>=(item.retryAt||0))await runFolderSync(item).catch(()=>{});
-        }
-      },15000);
-      homeSynced=true;
-      updateHomeStorage();
-      setHomeMenuStatus(`Workspace ready: ${selected.name || 'Selected folder'}`);
-      container?.remove();
-      return true;
-    }
-    async function containsProjects(selected){
-      if(!selected)return false;
-      try{
-        await selected.getFileHandle('Chapters_info.json');
-        return true;
-      }catch(error){if(error.name!=='NotFoundError')throw error;}
-      for await(const entry of selected.values()){
-        if(entry.kind!=='directory')continue;
-        try{await entry.getFileHandle('Chapters_info.json');return true;}
-        catch(error){if(error.name!=='NotFoundError')throw error;}
-        if(!['Novels','Stories','News Articles'].includes(entry.name))continue;
-        for await(const child of entry.values()){
-          if(child.kind!=='directory')continue;
-          try{await child.getFileHandle('Chapters_info.json');return true;}
-          catch(error){if(error.name!=='NotFoundError')throw error;}
-        }
-      }
-      return false;
-    }
-    async function findProjects(selected){
-      try{return await containsProjects(selected);}
-      catch(error){if(error.name==='NotFoundError')return false;throw error;}
-    }
-    if(handle&&await verifyProjectPermission(handle,false)){
-      if(await findProjects(handle))return activate(handle);
-      handle=null;
-    }
-    if(!container)return;
-    const note=element('p',hint||handle?.name||'');
-    const access=element('button',handle?'Allow synced folder access':'Select synced folder',{type:'button'});
-    access.onclick=async()=>{
-      access.disabled=true;
-      try{
-        const selected=handle||await root.showDirectoryPicker({mode:'readwrite'});
-        if(!await verifyProjectPermission(selected,true))throw new Error('Folder access was not granted.');
-        if(await findProjects(selected))await activate(selected);
-        else showRecovery();
-      }catch(error){
-        if(error.name==='NotFoundError')showRecovery();
-        else{note.textContent=error.message;access.disabled=false;}
-      }
-    };
-    function showRecovery(){
-      note.textContent='Local project not found. Download cloud projects to a new local workspace?';
-      const download=element('button','Download to Local Folder',{type:'button'});
-      const cloud=element('button','Continue Cloud Only',{type:'button'});
-      download.onclick=async()=>{
-        download.disabled=true;cloud.disabled=true;
-        try{
-          const target=await root.showDirectoryPicker({mode:'readwrite'});
-          if(!await verifyProjectPermission(target,true))throw new Error('Folder access was not granted.');
-          const projects=await homeProjects();
-          if(!projects.length)throw new Error('No cloud projects are available.');
-          const replacement=[];
-          for(const project of projects){
-            note.textContent='Downloading '+project.title+'…';
-            const category=await target.getDirectoryHandle({novel:'Novels',story:'Stories',news:'News Articles'}[project.type],{create:true});
-            const name=project.id;
-            try{await category.getDirectoryHandle(name);throw new Error('A destination already exists for '+project.title);}
-            catch(error){if(error.name!=='NotFoundError')throw error;}
-            const child=await category.getDirectoryHandle(name,{create:true});
-            await root.LmFolderSync.create(child,connection).restoreFromCloud(project.id);
-            const id=key+':'+project.id;
-            replacement.push({id,child});
-          }
-          for(const {id,child} of replacement)await saveStoredDirectoryHandle(child,id);
-          ids.splice(0,ids.length,...replacement.map(item=>item.id));
-          localStorage.setItem(key+':projects',JSON.stringify(ids));
-          await connection.adapter.request('/workspace/folder',{method:'POST',body:{path:target.name}});
-          localStorage.removeItem(key+':workspace-detached');
-          await activate(target);
-        }catch(error){note.textContent=error.message;download.disabled=false;cloud.disabled=false;}
-      };
-      cloud.onclick=async()=>{
-        download.disabled=true;cloud.disabled=true;
-        try{
-          await connection.adapter.request('/workspace/folder',{method:'POST',body:{path:null}});
-          stopFolderSync();
-          for(const id of [...ids,key,key+':workspace'])await deleteStoredDirectoryHandle(id);
-          localStorage.removeItem(key+':projects');
-          await clearHomeFolder();
-          container.remove();
-        }catch(error){note.textContent=error.message;download.disabled=false;cloud.disabled=false;}
-      };
-      container.replaceChildren(note,download,cloud);
-    }
-    container.append(note,access);
-    if(!handle)showRecovery();
+    if(localStorage.getItem(key+':workspace-detached')==='true')return false;
+    const saved=await readStoredDirectoryHandle(localOnlyKey(connection.profile)+':workspace')
+      ||await readStoredDirectoryHandle(key+':workspace');
+    return saved&&await verifyProjectPermission(saved,false)?saved:null;
+  }
+  async function restoreCloudFolder(connection){
+    if(!isHomePage()||connection!==homeConnection)return false;
+    const saved=await accountWorkspace(connection);
+    if(!saved||connection!==homeConnection)return false;
+    workspaceDirectoryHandle=saved;
+    updateHomeStorage();
+    return true;
   }
   async function openHomeFolder(){
-    if(!homeConnection)return selectLocalProjectFolder();
+    const connection=homeConnection;
+    if(!connection)return selectLocalProjectFolder();
     try{
       if(!root.showDirectoryPicker)throw new Error('Choose a local folder in Chrome or Edge on a computer.');
       const folder=await root.showDirectoryPicker({mode:'readwrite'});
-      if(dialog?.open){
-        dialog.addEventListener('close',()=>open({authenticated:true,folder}),{once:true});
-        dialog.close();
-      }else open({authenticated:true,folder});
+      await browseAccountFolder(folder,connection);
+      if(connection!==homeConnection)return;
+      if(dialog?.open)dialog.close();
+      closeHomeRecentProjectsPanel();
+      await showMyFolderLibrary();
     }catch(error){if(error.name!=='AbortError')showMiniReminder(error.message);}
   }
   async function removeHomeWorkspaceLink(){
     const connection=homeConnection;
     if(!connection)throw new Error('Sign in before managing the linked folder.');
     const key=folderKey(connection.profile);
-    // Save the account-side change first; a failed request keeps the local association intact.
-    if(connection.capabilities?.schemaVersion>=6)await connection.adapter.request('/workspace/folder',{method:'POST',body:{path:null}});
     localStorage.setItem(key+':workspace-detached','true');
-    const running=[...folderSessions.values()].map(session=>session.task).filter(Boolean);
-    stopFolderSync();await Promise.allSettled(running);
     await deleteStoredDirectoryHandle(key+':workspace');
     await deleteStoredDirectoryHandle(localOnlyKey(connection.profile)+':workspace');
     localStorage.removeItem(localOnlyKey(connection.profile));
-    homeSynced=false;
-    await clearHomeFolder();
+    if(connection!==homeConnection)return;
+    workspaceDirectoryHandle=null;
     root.setLocalProjectSession?.(false);
     updateHomeStorage();
   }
@@ -1012,7 +660,7 @@
     }
     const addUnlink=text=>{
       const row=text.closest('.home-profile-detail');
-      const remove=element('button','',{type:'button',class:'home-profile-unlink','aria-label':'Remove linked workspace folder',title:'Remove linked workspace folder'});
+      const remove=element('button','',{type:'button',class:'home-profile-unlink','aria-label':'Forget local folder',title:'Forget local folder'});
       remove.innerHTML=root.lmIcon('close');
       remove.onclick=async()=>{
         remove.disabled=true;
@@ -1027,11 +675,7 @@
     }
     if(homeConnection){
       const count=detail('cloud2','Cloud storage','Loading cloud projects…');
-      if(localStorage.getItem(folderKey(homeConnection.profile)+':workspace-detached')!=='true'){
-        const linking=detail('homeProjectFolder','Folder linking',homeLocalOnly()?'Local only':homeSynced?'Linked on this device':'Not active on this device; folder access may be required');
-        if(!workspaceDirectoryHandle)addUnlink(linking);
-      }
-      const folderAccess=element('button',homeSynced?'Manage linked folder':'Link or restore local folder',{type:'button'});
+      const folderAccess=element('button',workspaceDirectoryHandle?'Change local folder':'Open local folder',{type:'button'});
       folderAccess.onclick=async()=>{panel.close();await openHomeFolder();};
       panel.append(folderAccess);
       count.setAttribute('aria-live','polite');
@@ -1204,7 +848,7 @@
         homeConnection=await root.LmDatabaseProfiles.connect({id:saved?.id,name:username.value.trim(),baseUrl:location.origin,token:result.token});
         root.setLocalProjectSession?.(false);
         password.value='';
-        if(isHomePage()&&workspaceDirectoryHandle&&!homeSynced)await clearHomeFolder();
+        if(isHomePage())workspaceDirectoryHandle=null;
         updateHomeStorage();
         panel.querySelector('h2').textContent='Your projects';
         panel.querySelector('[data-intro]').textContent='Choose a project to open.';
@@ -1212,8 +856,8 @@
         status.textContent='';
         projects.replaceChildren();
         if(isHomePage()){
-          const link=element('button','Link Local Folder',{type:'button'});
-          link.onclick=openHomeFolder;
+          const link=element('button','Open Local Folder',{type:'button'});
+          link.onclick=()=>{panel.close();void openHomeFolder();};
           projects.append(link);
         }
         if(isHomePage()){
@@ -1240,7 +884,7 @@
     container.dataset.loading='true';
     if(!refresh)container.textContent='Loading…';
     try{
-      const connection=await root.LmDatabaseProfiles.currentSession();
+      const connection=root.hasLocalProjectSessionChoice?.()?null:await root.LmDatabaseProfiles.currentSession();
       if(connection?.role!=='admin')throw new Error('Sign in as an administrator to manage storage.');
       const data=await connection.adapter.request('/admin/users');
       if(!container.isConnected)return;
@@ -1387,10 +1031,12 @@
   root.openCloudLogin=openCloudLogin;
   root.openDatabaseConnectionPanel=openCloudLogin;
   root.LmDatabasePanel=Object.freeze({restoreSelectedLocalProject,restoreLinkedProject,projectLinkModes,assertProjectFolderLinked,makeProjectCloudOnly,enableLinkedFolderSession(connection){root.setLocalProjectSession?.(false);localStorage.removeItem(localOnlyKey(connection.profile));},open,settingsHtml,loadAdminSettings,homeProjects,openHomeProject,
-    homeConnection:()=>homeConnection,homeSynced:()=>homeSynced,homeLocalOnly,updateHomeStorage,disconnectHome,openHomeProfile,openHomeFolder,
+    browseAccountFolder,accountWorkspace,homeConnection:()=>homeConnection,homeSynced:()=>homeSynced,homeLocalOnly,updateHomeStorage,disconnectHome,openHomeProfile,openHomeFolder,
     async stopProjectTabSync(){const running=[...folderSessions.values()].map(session=>session.task).filter(Boolean);await Promise.all(running);stopFolderSync();},
     async restoreHomeCloud(){
+      if(root.hasLocalProjectSessionChoice?.())return;
       homeConnection=await root.LmDatabaseProfiles.currentSession();
+      if(homeConnection)root.setLocalProjectSession?.(false);
       updateHomeStorage();
       if(homeConnection){
         try{await restoreCloudFolder(homeConnection);}

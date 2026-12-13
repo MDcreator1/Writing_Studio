@@ -1,0 +1,69 @@
+{
+  "generatedAt": "2026-12-10T10:52:25.303Z",
+  "isolation": "VM/fake cache and IndexedDB; no real files or browser database touched",
+  "snapshot": [
+    {
+      "path": "assets/shared/js/04aa-naming-matcher.js",
+      "sha256": "47bd3f0278e0b56970e710cefcfcc0be9a4a28e5d2089007175a1ceff4e57653"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/00fa-naming-scan-policy.js",
+      "sha256": "ba6d0a6986d4c5929f3eb497fb53ece06fab7dc6391521904b627096c3c0c771"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/00fb-naming-scan-memory.js",
+      "sha256": "72c2bdd31a903ca521297efd90ea0ffd9f70875c3f00a47ed78aaacf2b3b1ba9"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/03aa-naming-deep-scan-source.js",
+      "sha256": "da8a570002246fd74a2c186a450ceaddd9cab1a872eb5a8385af2a8da5e9d752"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/03c-naming-deep-scan-facts.js",
+      "sha256": "716dd224ac9a855dc3223f922140304582de2d76372e9f9a4e99f81e625840d8"
+    },
+    {
+      "path": "assets/pages/project-details/js/00a-details-foundation-documents.js",
+      "sha256": "2da393e17f043b8ca63b07a731553e61a4c35aeadd228390c1cb8f615194b3ef"
+    },
+    {
+      "path": "assets/pages/project-details/js/00b-details-document-names.js",
+      "sha256": "9cc0a62ba5c6d4ac3235899214eb03afc067f611029ad413a9ed286bb8bbeba3"
+    },
+    {
+      "path": "assets/pages/project-details/js/00c-details-facts-graphs.js",
+      "sha256": "43f8bb76e184af994c327bef7871d0201395525afaa5a74aa1eb9bf94f71f038"
+    },
+    {
+      "path": "assets/pages/project-details/js/00d-details-tabs-browsers.js",
+      "sha256": "3e43ceadbad9b0fb6089ccf30d9be997fe88334006a8be38f21fd5277e4ba04a"
+    }
+  ],
+  "probes": [
+    {
+      "name": "canonical Unicode equivalence in matcher",
+      "composed": false,
+      "sameSpelling": true
+    },
+    {
+      "name": "alias and word boundary baseline",
+      "alias": 2
+    },
+    {
+      "name": "renamed entry and empty documents with old mentions cache",
+      "totalMentions": 9,
+      "rowCount": 0,
+      "freshScanCalls": 0
+    },
+    {
+      "name": "naming memory IndexedDB open retry after failure",
+      "openAttempts": 1
+    },
+    {
+      "name": "project details facts persistence dependency",
+      "loadsDedicatedFactsModule": false,
+      "manifestStorageRemovesFacts": true,
+      "detailsPersistsThroughManifest": true
+    }
+  ]
+}

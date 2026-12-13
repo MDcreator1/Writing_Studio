@@ -65,7 +65,7 @@
     return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
   }
 
-  async function inventory(folder, { preview = false, textCache, onProgress = () => {} } = {}) {
+  async function inventory(folder, { preview = false, textCache, verifyText = false, onProgress = () => {} } = {}) {
     const manifest = await folder.readJson(manifestPath);
     if (manifest.type === 'news') return { manifest, documents: [] };
     if (!['novel', 'story'].includes(manifest.type || 'novel')) throw new Error('Story या Novel का project folder चुनें।');
@@ -93,15 +93,23 @@
         if (!title || title.length > 300) throw new Error('Document title 1–300 characters होना चाहिए: ' + path);
         const document = { kind: group.kind, path, title, legacyId: row.id == null ? null : String(row.id),
           file: group.file, part: group.part, index, original:row };
-        if (!preview) {
-          onProgress('फ़ाइल पढ़ रहे हैं ' + (documents.length + 1) + '/' + total + ' · ' + path);
+        documents.push(document);
+      }
+    }
+    if(!preview){
+      let next=0,completed=0;
+      // Read independent files with bounded overlap. Preserve sidebar order and
+      // drain every reader before returning an error to the transaction layer.
+      const results=await Promise.allSettled(Array.from({length:Math.min(8,total)},async()=>{
+        while(next<documents.length){
+          const document=documents[next++],{path,title,kind,original:row}=document;
           try {
             if(textCache && folder.getFileHandle){
               const file=await (await folder.getFileHandle(path)).getFile();
               const cached=textCache.get(path);
-              document.text=cached && cached.size===file.size && cached.modified===file.lastModified
+              document.text=!verifyText && cached && cached.size===file.size && cached.modified===file.lastModified
                 ? cached.text : await file.text();
-              if(!cached||cached.size!==file.size||cached.modified!==file.lastModified)
+              if(!cached||cached.text!==document.text||cached.size!==file.size||cached.modified!==file.lastModified)
                 textCache.set(path,{size:file.size,modified:file.lastModified,text:document.text});
             }else document.text=await folder.readText(path);
           }
@@ -112,15 +120,17 @@
           }
           const {richContentHTML,contentHTML,content,lastAutosavedHTML,lastAutosavedText,...folderMetadata}=row;
           document.settings={...root.LmProjectData.documentSettings(row),folderMetadata};
-          if(group.kind==='trash')document.settings.deletedAt=row.deletedAt;
+          if(kind==='trash')document.settings.deletedAt=row.deletedAt;
           const cached=textCache?.get(path);
-          const metadataKey=JSON.stringify(stable([group.kind,title,comparable(document.settings)]));
+          const metadataKey=JSON.stringify(stable([kind,title,comparable(document.settings)]));
           document.hash=cached?.hash && cached.metadataKey===metadataKey ? cached.hash :
-            await documentHash(group.kind,title,document.text,document.settings);
+            await documentHash(kind,title,document.text,document.settings);
           if(cached){cached.hash=document.hash;cached.metadataKey=metadataKey;}
+          onProgress('Checked files ' + (++completed) + '/' + total + ' · ' + path);
         }
-        documents.push(document);
-      }
+      }));
+      const failure=results.find(result=>result.status==='rejected');
+      if(failure)throw failure.reason;
     }
     if(textCache)for(const key of textCache.keys())if(!paths.has(key.toLowerCase()))textCache.delete(key);
     return { manifest, documents };
@@ -726,10 +736,19 @@
       if(linkNew&&!result.conflicts.length&&root.LmLinkedReview)await root.LmLinkedReview.seed(reviewContext);
       return result;
     }
-    async function restoreFromCloud(projectId, { onProgress = () => {} } = {}) {
+    function verifyRecoveryBody(document,body){
+      if(body?.documentId!==document.id||body.revision!==document.revision||
+        !Array.isArray(body.paragraphs)||body.paragraphs.some(item=>typeof item?.text!=='string'))
+        throw Error('Recovery stopped. Cloud document identity, revision or text is invalid.');
+    }
+    async function restoreFromCloud(projectId, { onProgress = () => {},independent=false } = {}) {
       onProgress('Reading cloud project details…');
       const remote=await adapter.manifest(projectId);
       const project=remote.project;
+      if(project?.id!==projectId||project.metadata?.deletedAt||project.admin_blocked||
+        !Array.isArray(remote.documents)||new Set(remote.documents.map(d=>d.id)).size!==remote.documents.length||
+        remote.documents.some(d=>!d.id||d.project_id&&d.project_id!==projectId))
+        throw Error('Recovery stopped. Cloud project or document identity mismatch.');
       const parts=remote.parts.filter(part=>!part.deleted);
       const link={version:1,account,projectId,linkedAt:new Date().toISOString(),initializing:false,documents:{},
         parts:parts.map(part=>({id:part.id,title:part.title,synopsis:part.synopsis||''}))};
@@ -745,6 +764,7 @@
         if(item.deleted||!supported(item.kind))continue;
         onProgress(`Downloading document ${completed+1} of ${total}…`);
         const body=await adapter.readDocument(item.id,{revision:item.revision,scan:true});
+        verifyRecoveryBody(item,body);
         const path=await addLocal(item,body,link);
         completed++;
         link.documents[item.id]={path,legacyId:item.id,kind:item.kind,remoteRevision:item.revision,
@@ -769,22 +789,30 @@
         link.metadata ||= {};
         link.metadata[key]={localHash:await digest(canonical(payload)),remoteHash:await rowHash(rows)};
       }
-      await folder.writeJson(journalPath,link);
+      if(!independent)await folder.writeJson(journalPath,link);
     }
 
     async function recoverMissingFile(path){
       const link=await readLink();
       if(!link?.projectId)throw new Error('This folder has no cloud project link.');
-      const match=Object.entries(link.documents||{}).find(([,item])=>item.path===path);
+      const matches=Object.entries(link.documents||{}).filter(([,item])=>item.path?.toLowerCase()===path.toLowerCase());
+      if(matches.length!==1||matches[0][1].path!==path||!path.endsWith('.txt')||path.startsWith('.')||path.includes(':'))
+        throw Error('Recovery stopped. Missing or ambiguous document identity.');
+      const match=matches[0];
       if(!match)throw new Error('No matching cloud document was found. The local record has been kept.');
       const [id,previous]=match;
       const remote=await adapter.manifest(link.projectId);
       const document=remote.documents.find(item=>item.id===id&&!item.deleted);
-      if(!document||document.revision!==previous.remoteRevision){
+      if(remote.project?.id!==link.projectId||remote.project.metadata?.deletedAt||remote.project.admin_blocked||
+        !document||document.project_id&&document.project_id!==link.projectId||document.revision!==previous.remoteRevision){
         throw new Error('The cloud document has changed. Review its current copy before recovering this file.');
       }
       const body=await adapter.readDocument(id,{revision:document.revision,includeDeleted:true});
+      verifyRecoveryBody(document,body);
       const text=root.LmParagraphModel.toText(body.paragraphs);
+      const current=await readLink();
+      if(current?.projectId!==link.projectId||current.documents?.[id]?.path!==path||current.documents[id].remoteRevision!==previous.remoteRevision)
+        throw Error('The project link changed. Check the project again.');
       let directory=handle;
       const segments=root.LmLocalFolderAdapter.pathParts(path);
       const filename=segments.pop();
@@ -794,7 +822,7 @@
         await directory.getFileHandle(filename);
         throw new Error('The local file already exists. Recovery was stopped.');
       }catch(error){if(error.name!=='NotFoundError')throw error;}
-      await folder.writeText(path,text);
+      await folder.writeText(path,text,{verify:true});
     }
 
     const reviewContext={handle,connection,folder,readLink,inventory:options=>inventory(folder,options),

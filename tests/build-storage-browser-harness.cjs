@@ -324,6 +324,83 @@ ${functions}
        LmEditorWorkingCopy.disconnect();workingStore.close();
      })()\`);
      results.push('PASS editor open / draft input / save / durable queue / cache-reset guard / reopen');
+     if(!new URLSearchParams(location.search).has('apiPort')){
+       window.__testStage='Alias edit and graph refresh';
+       await frame.contentWindow.eval(\`(async()=>{
+         const folder=await (await navigator.storage.getDirectory()).getDirectoryHandle('alias-preview-fixture',{create:true});
+         const repo=LmProjectRepository.forFolder(folder);
+         const manifest=createProjectManifest('Alias fixture');
+         const chapterText='Ravi Kumar met Ravi. क़ाम and क़ाम; क़ामदार.';
+         manifest.chapters=[{id:'alias-chapter',no:1,title:'Alias chapter',contentPath:'Chapters/alias.txt',wordCount:8}];
+         await repo.writeText('Chapters/alias.txt',chapterText);
+         await writeFileText(await folder.getFileHandle(PROJECT_MANIFEST_FILE,{create:true}),JSON.stringify(manifest));
+         const entryId='alias-name';
+         const dataset=normalizeNamingData();
+         dataset.entries=[{id:entryId,name:'Ravi Kumar',similarNames:['Ravi'],categoryId:dataset.categories[0].id,source:null}];
+         await writeFileText(await folder.getFileHandle(PROJECT_NAMING_FILE,{create:true}),JSON.stringify(dataset));
+         if(!await loadLocalProject(folder,false))throw Error('Alias editor project did not open');
+         const previousDetailsHandle=await readProjectHandle();
+         await saveProjectHandle(folder);
+         const detailsFrame=document.createElement('iframe');
+         document.body.append(detailsFrame);
+         try{
+           detailsFrame.src='/project-details.html';
+           const details=detailsFrame.contentWindow;
+           const pause=()=>new Promise(resolve=>setTimeout(resolve,50));
+           async function until(read,label){
+             for(let attempt=0;attempt<100;attempt++){if(read())return;await pause();}
+             throw Error(label);
+           }
+           await until(()=>typeof details.projectDetailsLoadState==='function'&&details.document.readyState==='complete','Details page did not load');
+           await details.eval("(async()=>{projectDirectoryHandle=await (await navigator.storage.getDirectory()).getDirectoryHandle('alias-preview-fixture');await projectDetailsRenderAll(await projectDetailsLoadState(),'changes');})()");
+           const graphPoint=()=>details.document.querySelector('.project-details-graph-line-card svg circle title')?.textContent;
+           const entity=()=>details.document.querySelector('[data-project-details-graph-entity-key="name:alias-name"]');
+           await until(entity,'Naming graph entity did not render: '+details.document.getElementById('projectDetailsGraphView')?.textContent.trim().slice(0,250));
+           if(!graphPoint())entity().click();
+           await until(()=>graphPoint()?.includes('2 mentions'),'Original alias graph did not count 2: '+graphPoint());
+           await LmInitialRendering.ensureFullNamingData();
+           activeNamingEntryId=entryId;
+           openNameDetailEditPanel();
+           const removeAlias=document.querySelector('#namingSimilarNamesList button');
+           if(!removeAlias)throw Error('Original alias chip did not open for editing');
+           removeAlias.click();
+           const input=document.getElementById('namingSimilarNameInp');
+           const addAlias=document.querySelector('#namingNameInputRow [onclick="addNamingSimilarName()"]');
+           if(input.hidden)addAlias.click();
+           input.value='क़ाम';
+           addAlias.click();
+           document.getElementById('namingSaveBtn').click();
+           let savedAlias;
+           for(let attempt=0;attempt<100;attempt++){
+             try{
+               const data=JSON.parse(await readFileText(await folder.getFileHandle(PROJECT_NAMING_FILE)));
+               savedAlias=data.entries.find(entry=>entry.id===entryId)?.similarNames;
+             }catch(error){if(error.name!=='NotReadableError')throw error;}
+             if(savedAlias?.[0]==='क़ाम')break;
+             await pause();
+           }
+           if(savedAlias?.length!==1||savedAlias[0]!=='क़ाम')throw Error('Alias did not save: '+JSON.stringify(savedAlias));
+           details.document.getElementById('projectDetailsSectionRefreshBtn').click();
+           await until(()=>graphPoint()?.includes('3 mentions'),'Graph refresh did not count primary and updated alias: '+graphPoint());
+           details.document.querySelector('[data-project-details-tab="notes"]').click();
+           const appearance=()=>details.document.querySelector('[data-project-details-name-appearance-entry="alias-name"]');
+           await until(appearance,'Naming appearance row not found');
+           appearance().click();
+           const marks=()=>Array.from(details.document.querySelectorAll('.project-details-document-preview-mention'));
+           await until(()=>marks().some(mark=>mark.classList.contains('is-active')),'Preview was not ready');
+           const actual=marks().map(mark=>mark.textContent);
+           if(JSON.stringify(actual)!==JSON.stringify(['Ravi Kumar','क़ाम','क़ाम']))throw Error('Preview highlighted: '+JSON.stringify(actual));
+           details.document.querySelector('[data-project-details-preview-mention="after"]').click();
+           if(!marks()[1]?.classList.contains('is-active'))throw Error('Next mention did not select alias');
+           details.document.querySelector('[data-project-details-preview-mention="before"]').click();
+           if(!marks()[0]?.classList.contains('is-active'))throw Error('Previous mention did not return to primary');
+         }finally{
+           detailsFrame.remove();
+           if(previousDetailsHandle)await saveProjectHandle(previousDetailsHandle);
+         }
+       })()\`);
+       results.push('PASS alias edit / durable save / graph refresh / Unicode preview highlighting and navigation');
+     }
      if(new URLSearchParams(location.search).has('stabilityPort')){
        await frame.contentWindow.eval(\`(async()=>{
          const baseUrl='http://127.0.0.1:'+new URLSearchParams(parent.location.search).get('stabilityPort');
@@ -778,6 +855,10 @@ ${functions}
          if(navigationButton.dataset.projectSource!=='synced'||!navigationButton.textContent.includes('Cloud Linked'))throw Error('Saved linked state must appear before the project has been opened');
          const readHandle=readStoredDirectoryHandle;
          const picker=window.showDirectoryPicker;
+         const desktopTabHost=window.LmProjectTabsHost;
+         // This fixture exercises the inline reconnect path. The desktop tab
+         // host and its iframe prompts are exercised by the live-tabs fixture.
+         window.LmProjectTabsHost={...desktopTabHost,shouldIntercept:()=>false};
          const staleKey='lekhak-linked-folder:'+JSON.stringify([reconnected.profile.instanceId,reconnected.profile.userId])+':'+linkedResult.projectId;
          window.readStoredDirectoryHandle=async key=>key===staleKey?{queryPermission:()=>new Promise(()=>{})}:readHandle(key);
          window.showDirectoryPicker=async()=>linkedFolder;
@@ -787,7 +868,11 @@ ${functions}
            reconnect=document.querySelector('dialog[aria-label="Reconnect linked folder"][open]');
            if(!reconnect)await new Promise(r=>setTimeout(r,25));
          }
-         if(!reconnect)throw Error('Stale folder handle did not offer reconnect');
+         if(!reconnect)throw Error('Stale folder handle did not offer reconnect: '+JSON.stringify({
+           status:navigationLibrary.querySelector('[role="alert"]')?.textContent,
+           row:navigationButton.closest('.story-library-action-row')?.textContent,
+           tabs:LmProjectTabsHost?.snapshot().records.map(row=>({title:row.title,booting:row.booting,dialogs:row.win?.document.querySelectorAll('dialog[open]').length}))
+         }));
          const gateRect=reconnect.getBoundingClientRect();
          if(Math.abs(gateRect.x+gateRect.width/2-innerWidth/2)>4||Math.abs(gateRect.y+gateRect.height/2-innerHeight/2)>4)throw Error('Folder access panel is not centered');
          if(!reconnect.querySelector('[aria-label="Close folder access"]')||![...reconnect.querySelectorAll('button')].some(node=>node.textContent==='Make Cloud Only'))throw Error('Folder access actions are incomplete');
@@ -825,6 +910,7 @@ ${functions}
            throw Error('Linked project did not open the local folder editor: '+navigationReview.querySelector('[role="alert"]').textContent);
          if(new URLSearchParams(location.search).has('databaseProject'))throw Error('Linked editor retained the cloud-only route');
          if(LmProjectRepository.sessions.current()?.mode!=='hybrid')throw Error('Linked editor storage binding is not hybrid');
+         window.LmProjectTabsHost=desktopTabHost;
          const libraryMetadata=await readStoredDirectoryHandle('opened-project-history-metadata-v2');
          if(libraryMetadata?.version!==2||libraryMetadata.projects.some(entry=>'handle' in entry))throw Error('Library metadata still contains native handles');
          if(document.getElementById('miniFloatingReminder')?.textContent.includes('library entry could not be saved'))throw Error('Native handle serialization still blocked project history');
@@ -894,7 +980,10 @@ ${functions}
          if(new URLSearchParams(location.search).has('linkedProject')||new URLSearchParams(location.search).has('databaseProject'))throw Error('Previous cloud identity remained on another local project');
          if(LmProjectRepository.sessions.current()?.mode!=='local')throw Error('Other local project kept the hybrid storage binding');
          const beforeCancel=location.href;
+         setLocalProjectSession(false);
          const accountLocalScope='@external-'+crypto.randomUUID();
+         const accountTabHost=window.LmProjectTabsHost;
+         window.LmProjectTabsHost={...accountTabHost,shouldIntercept:()=>false};
          const chooseLocal=async choice=>{
            const task=openProjectFromLibrary(async()=>({handle:another,typeFolderName:accountLocalScope,askCloudUpload:true,accountConnection:connectionAfter}),{throwErrors:true});
            let prompt;
@@ -914,6 +1003,7 @@ ${functions}
          if(afterRecent.length!==1||afterRecent[0].id!==beforeRecent.id)throw Error('Reopening an existing account folder added a duplicate Recent path');
          if([...document.querySelectorAll('.lm-app-panel')].some(node=>node.textContent.includes('Upload this project to Cloud?')))throw Error('Known recent folder asked for upload instead of opening directly');
          parent.__accountLocalReloadURL=location.href;
+         window.LmProjectTabsHost=accountTabHost;
        })()\`);
        const localReload=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
        frame.src=window.__accountLocalReloadURL;await localReload;
@@ -996,7 +1086,7 @@ ${functions}
          let targetButton;
          for(let i=0;i<200&&!targetButton;i++){targetButton=[...document.querySelectorAll('#myFolderLibrary [data-folder-library-project]')].find(node=>node.textContent.includes('Guest story A'));if(!targetButton)await new Promise(r=>setTimeout(r,25));}
          if(!targetButton)throw Error('New tab picker did not show My Library projects');
-         if(!document.querySelector('.project-tab-picker-actions button:disabled'))throw Error('Temporary local file button must remain inactive');
+         if(![...document.querySelectorAll('.project-tab-picker-actions button')].some(button=>button.textContent.includes('Open Local File')&&!button.disabled))throw Error('Local file action is unavailable');
          if(document.querySelectorAll('#recentProjectTabs .recent-project-tab').length!==1)throw Error('Unopened recents leaked into the open tab strip');
          parent.__testStage='live-tabs: launching second editor';
          const panel=document.getElementById('myFolderLibrary'),plus=document.querySelector('.project-tab-add');

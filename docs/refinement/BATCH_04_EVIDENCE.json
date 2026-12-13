@@ -1,0 +1,61 @@
+{
+  "generatedAt": "2026-12-10T10:49:47.753Z",
+  "isolation": "VM fixtures and fake DOM helpers; real browser/IME/files not touched",
+  "snapshot": [
+    {
+      "path": "assets/pages/story-novel-project-editor/js/00-hindi-unicode-input.js",
+      "sha256": "66d6c2bd9bc137f55cbfa108587c1bfd96bf7756c6faebb486006db68b993408"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/01a-editor-foundation-history.js",
+      "sha256": "769a8dd590abcbce1741b61d9e021b952831d18d054dac22f701912bf6f449bb"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/01b-history-auto-scroll.js",
+      "sha256": "6af1cdaa88abcdf916cea3a7a53af92671164332bff332f6ae57c643725f694f"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/01d-editor-init-chapters.js",
+      "sha256": "b9c9f03cf0013eba8417ed2bcc21e5b9e3a7701dd9215c8106f6396718c29ccb"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/01g-trash-drafts-virtualization.js",
+      "sha256": "a710a940318fa20904bbd1d39a0e878337dad7beeba0a6e760b3f3c9b88af445"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/01h-virtual-editor-pipeline.js",
+      "sha256": "8fd6c99cced06c498e4e9082f6a10243165657557d9139a3e73c002ab76eda5e"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/editor-html-bridge-worker.js",
+      "sha256": "1427cac60012b3e9b7a1dfc2f9951ac4e45cf741f697f324dc1e7a51f63e905e"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/editor-processing-worker.js",
+      "sha256": "61996f3309692b0d65ca2ad7c4d3f0f5eddec655a7eef2505509ab4eaea8267a"
+    }
+  ],
+  "probes": [
+    {
+      "name": "NFC normalization caret after precomposed nukta letter",
+      "normalizedText": "क़ आगे",
+      "actualCaret": 1,
+      "expectedPrefixLength": 2
+    },
+    {
+      "name": "undo restore returns false",
+      "result": false,
+      "indexAfter": 0
+    },
+    {
+      "name": "out-of-range HTML numeric entity",
+      "ok": false,
+      "error": "Invalid code point 99999999"
+    },
+    {
+      "name": "valid Hindi worker round trip",
+      "ok": true,
+      "text": "हिन्दी\nsecond"
+    }
+  ]
+}

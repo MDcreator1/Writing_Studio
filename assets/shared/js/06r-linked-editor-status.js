@@ -49,7 +49,7 @@
     else render('pending','Cloud: local changes are waiting to sync.');
   }
   async function watch(){
-    if(root.isLocalOnlyProjectSession?.()){
+    if(root.isLocalOnlyProjectSession?.()||(!root.LmDatabaseEditor?.active()&&root.LmLinkedReview?.isOffline?.(projectDirectoryHandle))){
       clearTimeout(hideTimer);icon?.remove();icon=null;handle=null;cloudProject=false;localPending=false;
       slot.classList.remove('has-linked-cloud');
       return;

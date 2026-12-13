@@ -305,6 +305,10 @@ function captureFloatingFocusSnapshotFrom(element) {
     element,
     isFieldLike: isFieldLikeFocusElement(element),
     editorSnapshot: editorSelectionSnapshotForFocus(element),
+    documentSequence: typeof editorDocumentLoadSequence === 'number' ? editorDocumentLoadSequence : null,
+    selectionStart: element.selectionStart,
+    selectionEnd: element.selectionEnd,
+    selectionDirection: element.selectionDirection,
     createdAt: Date.now()
   };
 }
@@ -351,6 +355,7 @@ function discardFloatingPanelFocusReturn(panelOrId) {
 
 function restoreFloatingPanelFocusSnapshot(snapshot) {
   if (!snapshot) return false;
+  if (snapshot.documentSequence != null && snapshot.documentSequence !== editorDocumentLoadSequence) return false;
   if (
     snapshot.editorSnapshot &&
     typeof restoreEditorSelectionFromTextOffsets === 'function' &&
@@ -365,7 +370,12 @@ function restoreFloatingPanelFocusSnapshot(snapshot) {
       snapshot.element instanceof HTMLTextAreaElement
     ) {
       const length = snapshot.element.value.length;
-      snapshot.element.setSelectionRange?.(length, length);
+      if (snapshot.selectionStart != null && snapshot.selectionEnd != null) {
+        snapshot.element.setSelectionRange?.(
+          Math.min(length, snapshot.selectionStart), Math.min(length, snapshot.selectionEnd),
+          snapshot.selectionDirection || 'none'
+        );
+      }
     }
     return true;
   }
@@ -380,7 +390,10 @@ function restoreFloatingPanelFocusReturn(panel) {
 
   if (!snapshot) return;
   if (closeContext?.reason === 'outside' && closeContext.usesPointerCursor) return;
-  requestAnimationFrame(() => restoreFloatingPanelFocusSnapshot(snapshot));
+  requestAnimationFrame(() => {
+    if (isFloatingFocusPanelOpen(panel) || document.querySelector('dialog:modal')) return;
+    restoreFloatingPanelFocusSnapshot(snapshot);
+  });
 }
 
 function syncFloatingPanelFocusState(panel) {

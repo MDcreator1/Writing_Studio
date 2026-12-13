@@ -1,20 +1,144 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require.resolve('../assets/shared/js/06w-project-tab-host.js'),'utf8');
-function setup(snapshot){
+function setup(snapshot,guest=false){
  const frames=[],events=[];let host,n=0;
  const page=()=>({handle:()=>null,context:()=>({}),setContext(){},refresh:async()=>{},suspend(){},prepareClose:async()=>{},dispose:async()=>{}});
  const values=new Map(snapshot?[['lm_open_project_tabs_v2',JSON.stringify(snapshot)]]:[]);
- const root={location:{pathname:'/home.html',search:'',href:'https://app.test/home.html',origin:'https://app.test'},sessionStorage:{getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value)},console,crypto:{randomUUID:()=>String(++n)},setTimeout,clearTimeout,Event:class{},dispatchEvent(){},
+ const root={hasLocalProjectSessionChoice:()=>guest,location:{pathname:'/home.html',search:'',href:'https://app.test/home.html',origin:'https://app.test'},sessionStorage:{getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value)},console,crypto:{randomUUID:()=>String(++n)},setTimeout,clearTimeout,Event:class{},dispatchEvent(){},
   document:{getElementById:()=>null,body:{append(frame){frames.push(frame);setTimeout(()=>frame.load(),0);}},createElement(){
-   const frame={dataset:{},hidden:false,contentWindow:{Event:class{},dispatchEvent(){},location:{pathname:'/story-novel-project-editor.html'},LmProjectTabPage:page(),
+   const frame={dataset:{},classList:{add(){},remove(){}},hidden:false,contentWindow:{Event:class{},dispatchEvent(){},location:{pathname:'/story-novel-project-editor.html'},LmProjectTabPage:page(),
     openProjectFromLibrary:async resolver=>events.push(['open',await resolver()]),LmDatabasePanel:{openHomeProject:async id=>events.push(['cloud',id])}},
     addEventListener(name,fn){if(name==='load')this.load=fn;},remove(){events.push(['remove']);}};return frame;}},
-  LmProjectTabPage:page(),readProjectManifestFromDirectory:async handle=>({title:handle.name}),verifyProjectPermission:async()=>true,readAccountRecentProjects:()=>[]};
+  LmProjectTabPage:page(),readProjectManifestFromDirectory:async handle=>({title:handle.name}),verifyProjectPermission:async()=>true,readAccountRecentProjects:()=>[],boundedProjectFolderRead:action=>action()};
  const scope={window:{},console,URL};vm.runInNewContext(source,scope);host=scope.window.createProjectTabsHost(root);root.LmProjectTabsHost=host;
  host.register(root,root.LmProjectTabPage,()=>{});
  return {host,root,events,frames,page};
 }
+test('guest reload discards linked, cloud and account-local routes before restoring editors',async()=>{
+ const f=setup({base:'/home.html',tabs:[
+  {id:'base',title:'Home'},
+  {id:'account',url:'/story-novel-project-editor.html?localProfile=A&localProject=p'},
+  {id:'linked',url:'/story-novel-project-editor.html?linkedProfile=A&linkedProject=p'},
+  {id:'cloud',url:'/story-novel-project-editor.html?databaseProfile=A&databaseProject=p',cloudKey:JSON.stringify(['s','u','A','p'])},
+  {id:'local',url:'/story-novel-project-editor.html?localProject=mine'}
+ ]},true);
+ await f.host.restore();
+ assert.equal(f.frames.length,1);
+ assert.match(f.frames[0].src,/localProject=mine/);
+});
 const handle=name=>({name,isSameEntry:async other=>name===other.name});
+test('malformed saved tabs preserve the base page and valid sibling routes', async () => {
+ const malformed=setup({base:'/home.html',tabs:{}});
+ await malformed.host.restore();
+ assert.equal(malformed.host.snapshot().active,'base');
+ const f=setup({base:'/home.html',active:'good',tabs:[
+   null,{id:'base',title:'Home'},{id:'bad',url:'http://['},
+   {id:'foreign',url:'https://other.test/home.html'},
+   {id:'bad-cloud',url:'/story-novel-project-editor.html?databaseProject=x',cloudKey:'[]'},
+   {id:'failed',title:'Unavailable',url:'/story-novel-project-editor.html?localProject=failed'},
+   {id:'good',title:'Restored',url:'/news-article-editor.html?localProject=good'}
+ ]});
+ f.root.readStoredDirectoryHandle=async key=>{if(key.endsWith(':failed'))throw Error('Folder permission lost');};
+ await f.host.restore();
+ assert.equal(f.frames.length,1);
+ assert.ok(f.host.snapshot().records.some(record=>record.title==='Restored'));
+});
+
+test('failed identity checks block duplicates and release the next queued folder open', async () => {
+ const f=setup();
+ await f.host.openLocal(f.root,{handle:handle('Existing')});
+ f.root.boundedProjectFolderRead=async ()=>{throw Error('Folder is not responding');};
+ await assert.rejects(f.host.openLocal(f.root,{handle:handle('Existing')}), /not responding/);
+ await assert.rejects(f.host.assertFolderClosed(handle('Existing')), /not responding/);
+ assert.equal(f.frames.length,1);
+ f.root.boundedProjectFolderRead=action=>action();
+ f.root.verifyProjectPermission=async()=>false;
+ await assert.rejects(f.host.openLocal(f.root,{handle:handle('Denied')}), /Allow folder access/);
+ f.root.verifyProjectPermission=async()=>true;
+ await f.host.openLocal(f.root,{handle:handle('Next')});
+ assert.equal(f.frames.length,2);
+});
+test('folder mutation guard covers queued, opening, open and closing tabs', async () => {
+ const f=setup(), target=handle('Target');
+ let allowOpen, opening;
+ const openingStarted=new Promise(resolve=>{opening=resolve;});
+ f.root.verifyProjectPermission=()=>new Promise(resolve=>{allowOpen=resolve;opening();});
+ const open=f.host.openLocal(f.root,{handle:target});
+ await openingStarted;
+ await assert.rejects(f.host.assertFolderClosed(handle('Target')), /opening/);
+ await f.host.assertFolderClosed(handle('Other'));
+ allowOpen(true);
+ const record=await open;
+ await assert.rejects(f.host.assertFolderClosed(handle('Target')), /Close this project/);
+ let finishClose, closing;
+ const closeStarted=new Promise(resolve=>{closing=resolve;});
+ record.page.prepareClose=()=>new Promise(resolve=>{finishClose=resolve;closing();});
+ const close=f.host.close(record.id);
+ await closeStarted;
+ await assert.rejects(f.host.assertFolderClosed(handle('Target')), /Close this project/);
+ finishClose();
+ await close;
+ await f.host.assertFolderClosed(handle('Target'));
+});
+test('guest opening ignores cloud identity and passes an explicit offline choice',async()=>{
+ const f=setup();f.root.isLocalOnlyProjectSession=()=>true;
+ await f.host.openCloud(f.root,'p','novel',{profile:{id:'profile',instanceId:'server',userId:'user'}});
+ f.root.LmFolderSync={create(){throw Error('Guest must not inspect a cloud link');}};
+ await f.host.openLocal(f.root,{handle:handle('Linked folder'),askCloudUpload:true});
+ const opened=f.events.find(row=>row[0]==='open')[1];
+ assert.equal(opened.localOnly,true);assert.equal(opened.askCloudUpload,false);
+});
+test('Home retains project editors and reopening a folder reuses its tab',async()=>{
+ const f=setup();f.host.update(f.root,{home:true});
+ const project=await f.host.openLocal(f.root,{handle:handle('Retained')});
+ await f.host.openHome(f.root);assert.equal(f.host.snapshot().active,'base');
+ const again=await f.host.openLocal(f.root,{handle:handle('Retained')});
+ assert.equal(again,project);assert.equal(f.frames.length,1);
+});
+test('logout drains project saves and removes project tabs while retaining Home',async()=>{
+ const f=setup();f.host.update(f.root,{home:true});
+ const record=await f.host.openLocal(f.root,{handle:handle('Saved on logout')});
+ let saved=false,disposed=false;
+ record.page.prepareClose=async()=>{saved=true;};record.page.dispose=async()=>{assert.equal(saved,true);disposed=true;};
+ await f.host.closeAll();assert.equal(disposed,true);
+ assert.equal(f.host.snapshot().records.length,1);assert.equal(f.host.snapshot().active,'base');
+});
+test('logout does not remove unsaved editors when a save fails',async()=>{
+ const f=setup();f.host.update(f.root,{home:true});
+ const record=await f.host.openLocal(f.root,{handle:handle('Unsaved')});
+ record.page.prepareClose=async()=>{throw Error('Save failed');};
+ await assert.rejects(f.host.closeAll(),/Save failed/);
+ assert.equal(f.host.snapshot().records.length,2);assert.equal(f.events.some(row=>row[0]==='remove'),false);
+});
+test('a stalled ready stage times out, removes the loading tab and releases the next open',async()=>{
+ const f=setup(),create=f.root.document.createElement;
+ f.root.setTimeout=(fn,delay)=>setTimeout(fn,delay===45000?30:delay);
+ let first=true;
+ f.root.document.createElement=()=>{const frame=create();if(first){first=false;frame.contentWindow.LmProjectTabPage.ready=()=>new Promise(()=>{});}return frame;};
+ await assert.rejects(f.host.openLocal(f.root,{handle:handle('Stalled')}),/did not load/);
+ assert.equal(f.host.snapshot().records.some(row=>row.title==='Stalled'),false);
+ const second=await f.host.openLocal(f.root,{handle:handle('Next project')});assert.equal(second.booting,false);
+});
+test('a stalled page refresh cannot leave project opening running forever',async()=>{
+ const f=setup(),create=f.root.document.createElement;f.root.setTimeout=(fn,delay)=>setTimeout(fn,delay===45000?30:delay);
+ f.root.document.createElement=()=>{const frame=create();frame.contentWindow.LmProjectTabPage.refresh=()=>new Promise(()=>{});return frame;};
+ await assert.rejects(f.host.openLocal(f.root,{handle:handle('Stalled refresh')}),/did not load/);
+ assert.equal(f.host.snapshot().records.length,1);
+});
+test('a prompt in an opening tab becomes visible and pauses timeout until answered',async()=>{
+ const f=setup(),create=f.root.document.createElement;f.root.setTimeout=(fn,delay)=>setTimeout(fn,delay===45000?30:delay);
+ let closePrompt,continueOpen;
+ f.root.document.createElement=()=>{const frame=create();frame.contentWindow.document={body:{classList:{add(){},remove(){}}}};
+   frame.contentWindow.openProjectFromLibrary=async()=>{
+     f.host.showOpeningPrompt(frame.contentWindow,{addEventListener(type,fn){if(type==='close')closePrompt=fn;}});
+     await new Promise(resolve=>continueOpen=resolve);
+   };return frame;};
+ const task=f.host.openLocal(f.root,{handle:handle('Linked project')});
+ for(let i=0;i<30&&!closePrompt;i++)await new Promise(resolve=>setTimeout(resolve,2));
+ assert.equal(f.frames[0].hidden,false);assert.equal(f.frames[0].inert,false);assert.equal(f.host.snapshot().active,'base');
+ await new Promise(resolve=>setTimeout(resolve,50));closePrompt();continueOpen();
+ await task;assert.notEqual(f.host.snapshot().active,'base');
+});
 
 test('local file projects use the normal project editor and reuse their folder tab',async()=>{
  const f=setup(),folder=handle('Local File Project');

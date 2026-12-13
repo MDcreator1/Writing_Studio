@@ -1,0 +1,118 @@
+{
+  "generatedAt": "2026-12-10T13:35:59.202Z",
+  "isolation": "Fake disk/browser state; disposable in-memory PGlite and ephemeral localhost API; no persistent project, cloud account or live DB touched",
+  "snapshot": [
+    {
+      "path": "assets/shared/js/06a-project-storage-foundation.js",
+      "sha256": "7020fd83100bea7ce44f801a1bc43e6cbc8eb082bfbe73bfe33efc274e8896e1"
+    },
+    {
+      "path": "assets/pages/project-details/js/00c-details-facts-graphs.js",
+      "sha256": "43f8bb76e184af994c327bef7871d0201395525afaa5a74aa1eb9bf94f71f038"
+    },
+    {
+      "path": "assets/pages/project-details/js/00d-details-tabs-browsers.js",
+      "sha256": "3e43ceadbad9b0fb6089ccf30d9be997fe88334006a8be38f21fd5277e4ba04a"
+    },
+    {
+      "path": "project-details.html",
+      "sha256": "a79d5246617ebdec57ad82bea1f5c5b739b43e5ada348317ffa49f0cc14bf533"
+    },
+    {
+      "path": "server/src/storage.js",
+      "sha256": "78fc719e10cda6607360c3e90abf062c59837b5a734a16d451c283269048ea29"
+    },
+    {
+      "path": "server/src/http.js",
+      "sha256": "8807fd244b586fc7299fba1666f38220659b3b669746051feb3408924ad46ce9"
+    }
+  ],
+  "probes": [
+    {
+      "name": "details facts save then reload dedicated file",
+      "input": "edit/pin",
+      "saveResolved": true,
+      "browserFacts": [
+        {
+          "id": "fact",
+          "text": "new fact",
+          "pinned": true
+        }
+      ],
+      "reloadedFacts": [
+        {
+          "id": "fact",
+          "text": "old fact",
+          "pinned": false
+        }
+      ],
+      "manifestHasFacts": false
+    },
+    {
+      "name": "details facts save then reload dedicated file",
+      "input": "empty/delete-all",
+      "saveResolved": true,
+      "browserFacts": [],
+      "reloadedFacts": [
+        {
+          "id": "fact",
+          "text": "old fact",
+          "pinned": false
+        }
+      ],
+      "manifestHasFacts": false
+    },
+    {
+      "name": "metadata read failure with writable backing fixture",
+      "failure": "SyntaxError",
+      "metadataBefore": {
+        "drafts": [
+          {
+            "id": "original",
+            "title": "Original",
+            "contentPath": "Drafts/original.txt"
+          }
+        ]
+      },
+      "metadataAfter": {
+        "drafts": []
+      },
+      "bodyPreserved": true,
+      "readerResolved": true
+    },
+    {
+      "name": "metadata read failure with writable backing fixture",
+      "failure": "NotAllowedError",
+      "metadataBefore": {
+        "drafts": [
+          {
+            "id": "original",
+            "title": "Original",
+            "contentPath": "Drafts/original.txt"
+          }
+        ]
+      },
+      "metadataAfter": {
+        "drafts": []
+      },
+      "bodyPreserved": true,
+      "readerResolved": true
+    },
+    {
+      "name": "blocked project real HTTP/in-memory PostgreSQL semantics",
+      "beforeBlockOwnerStatus": 200,
+      "beforeBlockOutsiderStatus": 403,
+      "listStatus": 200,
+      "listBody": {
+        "projects": []
+      },
+      "ownerManifestStatus": 404,
+      "outsiderManifestStatus": 404,
+      "ownerWriteStatus": 404,
+      "stored": {
+        "title": "Original",
+        "admin_blocked": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,432 @@
+{
+  "generatedAt": "2026-12-10T10:40:41.366Z",
+  "pages": [
+    {
+      "path": "ai-agents.html",
+      "sha256": "a8aa404e3560e706736aa8fc76e74d1b94bc78c786cda522960777a817bb039a",
+      "external": [
+        "assets/pages/ai-agents/js/ai-agents.js"
+      ],
+      "styles": [
+        "assets/pages/ai-agents/css/ai-agents.css"
+      ],
+      "missing": [],
+      "duplicateScripts": [],
+      "inlineChecks": []
+    },
+    {
+      "path": "home.html",
+      "sha256": "a9b3d38634fd84470f6edbd3cdaa969a33491be75851cfc3ea97955b4e805c26",
+      "external": [
+        "assets/shared/js/00-icon-registry.js?v=20261121-project-transfers",
+        "assets/shared/js/01-shortcut-tooltips.js?v=20260608-file-renames",
+        "assets/shared/js/02-floating-panel-focus-return.js?v=20260608-file-renames",
+        "assets/shared/js/03-theme-controller.js?v=20260906-theme-variant-switch-final",
+        "assets/shared/js/04a-state-defaults-normalization.js?v=20261110-workspace-merge-1",
+        "assets/shared/js/04b-editor-document-state.js?v=20260903-js-module-split",
+        "assets/shared/js/05-floating-panel-positions.js?v=20260610-ai-connection-floating",
+        "assets/shared/js/06e-storage-contracts.js?v=20261102-storage",
+        "assets/shared/js/06f-local-folder-adapter.js?v=20261102-storage",
+        "assets/shared/js/06g-project-repository.js?v=20261102-storage",
+        "assets/shared/js/06h-paragraph-model.js?v=20261102-storage",
+        "assets/shared/js/06i-working-store.js?v=20261111-folder-sync",
+        "assets/shared/js/06j-editor-working-copy.js?v=20261110-cache-v4",
+        "assets/shared/js/06k-sync-identity.js?v=20261110-cache-v4",
+        "assets/shared/js/06l-remote-adapter.js?v=20261122-review-restore",
+        "assets/shared/js/06m-database-profiles.js?v=20261113-cloud-login",
+        "assets/shared/js/06n-remote-workspace.js?v=20261121-complete-data",
+        "assets/shared/js/06s-project-session.js?v=20261121-project-sessions",
+        "assets/shared/js/06t-project-data.js?v=20261121-complete-data",
+        "assets/shared/js/06o-database-editor.js?v=20261122-review",
+        "assets/shared/js/06q-folder-sync.js?v=20261122-missing-file-recovery",
+        "assets/shared/js/06u-linked-review-model.js?v=20261122-review",
+        "assets/shared/js/06v-linked-review.js?v=20261129-local-only",
+        "assets/shared/js/06w-linked-review-panel.js?v=20261122-review",
+        "assets/shared/js/06p-database-panel.js?v=20261129-local-only",
+        "assets/shared/js/06a-project-storage-foundation.js?v=20261205-file-project",
+        "assets/shared/js/06aa-naming-file-safety.js?v=20260905-authoritative-import",
+        "assets/shared/js/06b-workspace-restore-autosave.js?v=20261129-local-only",
+        "assets/shared/js/06ca-library-transfers.js?v=20261121-panel-close",
+        "assets/shared/js/06c-workspace-library-settings.js?v=20261205-file-project",
+        "assets/shared/js/06d-editor-paste-settings.js?v=20261121-project-data",
+        "assets/pages/home/js/overview/00-home-overview-utils.js?v=20260610-scenario-overview",
+        "assets/pages/home/js/overview/01-story-writing-overview.js?v=20260610-scenario-overview",
+        "assets/pages/home/js/overview/02-novel-writing-overview.js?v=20260610-scenario-overview",
+        "assets/pages/home/js/overview/03-news-article-overview.js?v=20260610-scenario-overview",
+        "assets/pages/home/js/overview/04-essay-longform-overview.js?v=20260610-scenario-overview",
+        "assets/pages/home/js/overview/05-poetry-overview.js?v=20260610-scenario-overview",
+        "assets/pages/home/js/overview/06-screenplay-overview.js?v=20260610-scenario-overview",
+        "assets/pages/home/js/00-home-page.js?v=20261205-file-project",
+        "assets/pages/home/js/01-home-responsive.js?v=20261102-home-responsive",
+        "assets/shared/js/06z-local-files-store.js?v=20261205-file-permission",
+        "assets/shared/js/06za-local-file-project.js?v=20261205-removal-progress",
+        "assets/shared/js/06zb-local-markdown.js?v=20261205-markdown-source",
+        "assets/shared/js/06w-project-tab-host.js?v=20261205-startup",
+        "assets/shared/js/06x-project-tabs.js?v=20261205-tab-placeholder"
+      ],
+      "styles": [
+        "assets/shared/css/00-base.css?v=20260906-theme-variants",
+        "assets/shared/css/01-find-modals.css?v=20261121-panel-close",
+        "assets/pages/home/css/00-home-page.css?v=20261121-cloud-recent-style",
+        "assets/shared/css/99-theme-overrides.css?v=20260906-lagoon-muted",
+        "assets/pages/home/css/01-home-responsive.css?v=20261102-home-responsive",
+        "assets/shared/css/cloud-login.css?v=20261129-recent-loading",
+        "assets/shared/css/linked-review.css?v=20261122-review",
+        "assets/shared/css/project-tabs.css?v=20261205-tab-placeholder"
+      ],
+      "missing": [],
+      "duplicateScripts": [],
+      "inlineChecks": []
+    },
+    {
+      "path": "local-file-editor.html",
+      "sha256": "fffc8902fd25f79ab5b557aaa1453cc467ce7dbf16409825121375f48b1376d3",
+      "external": [],
+      "styles": [],
+      "missing": [],
+      "duplicateScripts": [],
+      "inlineChecks": [
+        {
+          "ok": true
+        }
+      ]
+    },
+    {
+      "path": "news-article-editor.html",
+      "sha256": "f33eacae8a6472e676646ad83eba279dfe3953788efaf22cb4b7f12879f826f1",
+      "external": [
+        "assets/shared/js/00-icon-registry.js?v=20261121-project-transfers",
+        "assets/shared/js/01-shortcut-tooltips.js?v=20260608-file-renames",
+        "assets/shared/js/02-floating-panel-focus-return.js?v=20260608-file-renames",
+        "assets/shared/js/03-theme-controller.js?v=20260906-theme-variant-switch-final",
+        "assets/shared/js/04a-state-defaults-normalization.js?v=20261110-workspace-merge-1",
+        "assets/shared/js/04b-editor-document-state.js?v=20260903-js-module-split",
+        "assets/shared/js/05-floating-panel-positions.js?v=20260609-naming-description-position",
+        "assets/shared/js/06e-storage-contracts.js?v=20261102-storage",
+        "assets/shared/js/06f-local-folder-adapter.js?v=20261102-storage",
+        "assets/shared/js/06g-project-repository.js?v=20261102-storage",
+        "assets/shared/js/06h-paragraph-model.js?v=20261102-storage",
+        "assets/shared/js/06i-working-store.js?v=20261111-folder-sync",
+        "assets/shared/js/06j-editor-working-copy.js?v=20261110-cache-v4",
+        "assets/shared/js/06k-sync-identity.js?v=20261110-cache-v4",
+        "assets/shared/js/06l-remote-adapter.js?v=20261122-review-restore",
+        "assets/shared/js/06m-database-profiles.js?v=20261113-cloud-login",
+        "assets/shared/js/06n-remote-workspace.js?v=20261121-complete-data",
+        "assets/shared/js/06s-project-session.js?v=20261121-project-sessions",
+        "assets/shared/js/06t-project-data.js?v=20261121-complete-data",
+        "assets/shared/js/06o-database-editor.js?v=20261122-review",
+        "assets/shared/js/06q-folder-sync.js?v=20261122-missing-file-recovery",
+        "assets/shared/js/06u-linked-review-model.js?v=20261122-review",
+        "assets/shared/js/06v-linked-review.js?v=20261129-local-only",
+        "assets/shared/js/06w-linked-review-panel.js?v=20261122-review",
+        "assets/shared/js/06p-database-panel.js?v=20261129-local-only",
+        "assets/shared/js/06a-project-storage-foundation.js?v=20261205-file-project",
+        "assets/shared/js/06aa-naming-file-safety.js?v=20260905-authoritative-import",
+        "assets/shared/js/06b-workspace-restore-autosave.js?v=20261129-local-only",
+        "assets/shared/js/06ca-library-transfers.js?v=20261121-panel-close",
+        "assets/shared/js/06c-workspace-library-settings.js?v=20261205-file-project",
+        "assets/shared/js/06d-editor-paste-settings.js?v=20261121-project-data",
+        "assets/pages/news-article-editor/js/00-news-editor.js?v=20261129-library-session",
+        "assets/shared/js/06z-local-files-store.js?v=20261205-file-permission",
+        "assets/shared/js/06za-local-file-project.js?v=20261205-removal-progress",
+        "assets/shared/js/06zb-local-markdown.js?v=20261205-markdown-source",
+        "assets/shared/js/06w-project-tab-host.js?v=20261205-startup",
+        "assets/shared/js/06x-project-tabs.js?v=20261205-tab-placeholder"
+      ],
+      "styles": [
+        "assets/shared/css/00-base.css?v=20260906-theme-variants",
+        "assets/shared/css/01-find-modals.css?v=20261121-panel-close",
+        "assets/pages/news-article-editor/css/00-news-editor.css?v=20260611-newsdesk-floating-tools",
+        "assets/shared/css/99-theme-overrides.css?v=20260906-lagoon-muted",
+        "assets/shared/css/cloud-login.css?v=20261129-recent-loading",
+        "assets/shared/css/linked-review.css?v=20261122-review",
+        "assets/shared/css/project-tabs.css?v=20261205-tab-placeholder"
+      ],
+      "missing": [],
+      "duplicateScripts": [],
+      "inlineChecks": []
+    },
+    {
+      "path": "project-details.html",
+      "sha256": "a79d5246617ebdec57ad82bea1f5c5b739b43e5ada348317ffa49f0cc14bf533",
+      "external": [
+        "assets/shared/js/00-icon-registry.js?v=20261121-project-transfers",
+        "assets/shared/js/01-shortcut-tooltips.js?v=20260608-file-renames",
+        "assets/shared/js/03-theme-controller.js?v=20260906-theme-variant-switch-final",
+        "assets/shared/js/04a-state-defaults-normalization.js?v=20261110-workspace-merge-1",
+        "assets/shared/js/04b-editor-document-state.js?v=20260903-js-module-split",
+        "assets/shared/js/05-floating-panel-positions.js?v=20260613-project-detail-library-panel",
+        "assets/shared/js/06e-storage-contracts.js?v=20261102-storage",
+        "assets/shared/js/06f-local-folder-adapter.js?v=20261102-storage",
+        "assets/shared/js/06g-project-repository.js?v=20261102-storage",
+        "assets/shared/js/06h-paragraph-model.js?v=20261102-storage",
+        "assets/shared/js/06i-working-store.js?v=20261111-folder-sync",
+        "assets/shared/js/06j-editor-working-copy.js?v=20261110-cache-v4",
+        "assets/shared/js/06k-sync-identity.js?v=20261110-cache-v4",
+        "assets/shared/js/06l-remote-adapter.js?v=20261122-review-restore",
+        "assets/shared/js/06m-database-profiles.js?v=20261113-cloud-login",
+        "assets/shared/js/06n-remote-workspace.js?v=20261121-complete-data",
+        "assets/shared/js/06s-project-session.js?v=20261121-project-sessions",
+        "assets/shared/js/06t-project-data.js?v=20261121-complete-data",
+        "assets/shared/js/06o-database-editor.js?v=20261122-review",
+        "assets/shared/js/06q-folder-sync.js?v=20261122-missing-file-recovery",
+        "assets/shared/js/06u-linked-review-model.js?v=20261122-review",
+        "assets/shared/js/06v-linked-review.js?v=20261129-local-only",
+        "assets/shared/js/06w-linked-review-panel.js?v=20261122-review",
+        "assets/shared/js/06p-database-panel.js?v=20261129-local-only",
+        "assets/shared/js/06a-project-storage-foundation.js?v=20261129-library-session",
+        "assets/shared/js/06aa-naming-file-safety.js?v=20260905-authoritative-import",
+        "assets/shared/js/06b-workspace-restore-autosave.js?v=20261129-local-only",
+        "assets/shared/js/06ca-library-transfers.js?v=20261121-panel-close",
+        "assets/shared/js/06c-workspace-library-settings.js?v=20261129-recent-loading",
+        "assets/shared/js/06d-editor-paste-settings.js?v=20261121-project-data",
+        "assets/pages/project-details/js/00a-details-foundation-documents.js?v=20260904-naming-data-safety",
+        "assets/pages/project-details/js/00b-details-document-names.js?v=20260903-js-module-split",
+        "assets/pages/project-details/js/00c-details-facts-graphs.js?v=20260903-js-module-split",
+        "assets/pages/project-details/js/00d-details-tabs-browsers.js?v=20260903-js-module-split"
+      ],
+      "styles": [
+        "assets/shared/css/00-base.css?v=20260906-theme-variants",
+        "assets/shared/css/01-find-modals.css?v=20261121-panel-close",
+        "assets/pages/project-details/css/00-project-details.css?v=20260617-custom-confirm-panel",
+        "assets/shared/css/99-theme-overrides.css?v=20260906-lagoon-muted",
+        "assets/shared/css/cloud-login.css?v=20261129-recent-loading",
+        "assets/shared/css/linked-review.css?v=20261122-review"
+      ],
+      "missing": [],
+      "duplicateScripts": [],
+      "inlineChecks": []
+    },
+    {
+      "path": "story-novel-focus-editor.html",
+      "sha256": "d66af96776a99cef8ef04af2efab6423c6037a4dddfc6cdf7c9d33f7c6c0a5ce",
+      "external": [],
+      "styles": [],
+      "missing": [],
+      "duplicateScripts": [],
+      "inlineChecks": [
+        {
+          "ok": true
+        }
+      ]
+    },
+    {
+      "path": "story-novel-project-editor.html",
+      "sha256": "78da9c35d73da295fe3e7b5c7cef8bfe2e86f85b905cf04c17378da7acf63e18",
+      "external": [
+        "assets/shared/js/06ac-document-opening.js?v=20261205-category-structure",
+        "assets/shared/js/06ab-editor-startup-skeleton.js?v=20261205-startup",
+        "assets/shared/js/00-icon-registry.js?v=20261121-project-transfers",
+        "assets/shared/js/01-shortcut-tooltips.js?v=20260608-file-renames",
+        "assets/shared/js/02-floating-panel-focus-return.js?v=20260608-file-renames",
+        "assets/shared/js/03-theme-controller.js?v=20260906-theme-variant-switch-final",
+        "assets/shared/js/04a-state-defaults-normalization.js?v=20261110-workspace-merge-1",
+        "assets/shared/js/04b-editor-document-state.js?v=20260903-document-safety",
+        "assets/shared/js/05-floating-panel-positions.js?v=20260610-ai-connection-floating",
+        "assets/shared/js/05aa-advanced-import-promote-settings.js?v=20261121-project-data",
+        "assets/shared/js/05a-editor-advanced-config.js?v=20261205-local-file-settings",
+        "assets/shared/js/05b-advanced-word-editing.js?v=20261110-staged-merge-2",
+        "assets/shared/js/06e-storage-contracts.js?v=20261102-storage",
+        "assets/shared/js/06f-local-folder-adapter.js?v=20261102-storage",
+        "assets/shared/js/06g-project-repository.js?v=20261102-storage",
+        "assets/shared/js/06h-paragraph-model.js?v=20261102-storage",
+        "assets/shared/js/06i-working-store.js?v=20261111-folder-sync",
+        "assets/shared/js/06j-editor-working-copy.js?v=20261110-cache-v4",
+        "assets/shared/js/06k-sync-identity.js?v=20261110-cache-v4",
+        "assets/shared/js/06l-remote-adapter.js?v=20261122-review-restore",
+        "assets/shared/js/06m-database-profiles.js?v=20261113-cloud-login",
+        "assets/shared/js/06n-remote-workspace.js?v=20261121-complete-data",
+        "assets/shared/js/06s-project-session.js?v=20261121-project-sessions",
+        "assets/shared/js/06t-project-data.js?v=20261121-complete-data",
+        "assets/shared/js/06o-database-editor.js?v=20261122-review",
+        "assets/shared/js/06q-folder-sync.js?v=20261122-missing-file-recovery",
+        "assets/shared/js/06u-linked-review-model.js?v=20261122-review",
+        "assets/shared/js/06v-linked-review.js?v=20261129-local-only",
+        "assets/shared/js/06w-linked-review-panel.js?v=20261122-review",
+        "assets/shared/js/06p-database-panel.js?v=20261129-local-only",
+        "assets/shared/js/06a-project-storage-foundation.js?v=20261205-file-project",
+        "assets/shared/js/06aa-naming-file-safety.js?v=20261018-promotion-progress",
+        "assets/shared/js/06b-workspace-restore-autosave.js?v=20261129-local-only",
+        "assets/shared/js/06ca-library-transfers.js?v=20261121-panel-close",
+        "assets/shared/js/06c-workspace-library-settings.js?v=20261205-file-project",
+        "assets/shared/js/06d-editor-paste-settings.js?v=20261121-project-data",
+        "assets/pages/story-novel-project-editor/js/00-hindi-unicode-input.js?v=20260619-large-input-defer",
+        "assets/pages/story-novel-project-editor/js/00e-initial-rendering-store.js?v=20261129-orphan-scan",
+        "assets/pages/story-novel-project-editor/js/00f-rendering-snapshot-tools.js?v=20261129-scan-audit",
+        "assets/pages/story-novel-project-editor/js/00a-chapter-sidebar-data.js?v=20260904-metadata-only-manifest",
+        "assets/pages/story-novel-project-editor/js/00b-workspace-section-loader.js?v=20260903-safe-lazy-data",
+        "assets/pages/story-novel-project-editor/js/00c-facts-panel-data.js?v=20260903-legacy-facts-recovery",
+        "assets/pages/story-novel-project-editor/js/00d-first-project-open-repair.js?v=20260903-first-open-mismatch-repair",
+        "assets/pages/story-novel-project-editor/js/01a-editor-foundation-history.js?v=20261113-editor-controls",
+        "assets/pages/story-novel-project-editor/js/01b-history-auto-scroll.js?v=20260903-js-module-split",
+        "assets/pages/story-novel-project-editor/js/01c-auto-scroll-find.js?v=20260903-js-module-split",
+        "assets/pages/story-novel-project-editor/js/01d-editor-init-chapters.js?v=20261205-startup",
+        "assets/pages/story-novel-project-editor/js/01e-chapter-parts.js?v=20260903-js-module-split",
+        "assets/pages/story-novel-project-editor/js/01f-drafts-management.js?v=20261205-file-project",
+        "assets/pages/story-novel-project-editor/js/01g-trash-drafts-virtualization.js?v=20261205-file-project",
+        "assets/pages/story-novel-project-editor/js/01h-virtual-editor-pipeline.js?v=20261205-naming-loading",
+        "assets/pages/story-novel-project-editor/js/01ia-draft-operation-progress.js?v=20261128-no-help-paragraph",
+        "assets/pages/story-novel-project-editor/js/01i-draft-promote-smart-clipboard.js?v=20261205-document-opening",
+        "assets/pages/story-novel-project-editor/js/02a-find-replace-core.js?v=20261102-local-prep",
+        "assets/pages/story-novel-project-editor/js/02b-editor-formatting-ai.js?v=20261102-local-prep",
+        "assets/pages/story-novel-project-editor/js/02c-find-results-word-editing.js?v=20261102-local-prep",
+        "assets/pages/story-novel-project-editor/js/02d-side-info-scroll-thumbs.js?v=20260905-portable-naming-thumb",
+        "assets/pages/story-novel-project-editor/js/03a-naming-panel-core.js?v=20260906-page-category-shortcuts",
+        "assets/pages/story-novel-project-editor/js/03b-naming-categories-search.js?v=20261129-naming-refresh",
+        "assets/pages/story-novel-project-editor/js/03d-naming-category-sort.js?v=20260904-draft-first-appearance-sort",
+        "assets/shared/js/04aa-naming-matcher.js?v=1",
+        "assets/pages/story-novel-project-editor/js/00fa-naming-scan-policy.js?v=20261129-scan-audit",
+        "assets/pages/story-novel-project-editor/js/00fb-naming-scan-memory.js?v=20261129-scan-audit",
+        "assets/pages/story-novel-project-editor/js/03aa-naming-deep-scan-source.js?v=20261129-orphan-scan",
+        "assets/pages/story-novel-project-editor/js/03e-name-detail-aliases.js?v=20260904-name-detail-aliases",
+        "assets/pages/story-novel-project-editor/js/03c-naming-deep-scan-facts.js?v=20261129-scan-audit",
+        "assets/pages/story-novel-project-editor/js/03f-naming-portable-transfer.js?v=20261112-render-stats",
+        "assets/pages/story-novel-project-editor/js/03g-tablet-side-panel.js?v=20261102-local-prep",
+        "assets/pages/story-novel-project-editor/js/03h-story-title-fit.js?v=20261102-local-prep",
+        "assets/shared/js/06r-linked-editor-status.js?v=20261129-local-only",
+        "assets/pages/story-novel-project-editor/js/03i-mobile-save-status.js?v=20261121-linked-status",
+        "assets/pages/story-novel-project-editor/js/03j-mobile-chapters-panel.js?v=20261102-local-prep",
+        "assets/pages/story-novel-project-editor/js/03k-mobile-story-title.js?v=20261102-local-prep",
+        "assets/pages/story-novel-project-editor/js/03l-mobile-chapter-tabs.js?v=20261102-local-prep",
+        "assets/pages/story-novel-project-editor/js/03m-mobile-floating-panels.js?v=20261102-local-prep",
+        "assets/pages/story-novel-project-editor/js/03n-mobile-editor-presentation.js?v=20261113-scroll-header",
+        "assets/pages/story-novel-project-editor/js/04-editor-boot.js?v=20260608-file-renames",
+        "assets/pages/story-novel-project-editor/js/05-advanced-draft-promote.js?v=20261111-save-controls",
+        "assets/pages/story-novel-project-editor/js/05a-advanced-import-splitting.js?v=20260904-import-remainder-draft",
+        "assets/pages/story-novel-project-editor/js/05b-text-import-progress.js?v=20261113-app-panels",
+        "assets/pages/story-novel-project-editor/js/06-text-import.js?v=20261112-text-import",
+        "assets/shared/js/06z-local-files-store.js?v=20261205-file-permission",
+        "assets/shared/js/06za-local-file-project.js?v=20261205-removal-progress",
+        "assets/shared/js/06zb-local-markdown.js?v=20261205-markdown-source",
+        "assets/shared/js/06w-project-tab-host.js?v=20261205-startup",
+        "assets/shared/js/06x-project-tabs.js?v=20261205-tab-placeholder",
+        "assets/shared/js/06ad-overflow-labels.js?v=20261205-labels"
+      ],
+      "styles": [
+        "assets/shared/css/editor-startup-skeleton.css?v=20261205-startup",
+        "assets/shared/css/00-base.css?v=20260906-theme-variants",
+        "assets/shared/css/01-find-modals.css?v=20261121-panel-close",
+        "assets/pages/story-novel-project-editor/css/00-editor-layout.css?v=20261121-cloud-status-icon",
+        "assets/pages/story-novel-project-editor/css/01-floating-tools.css?v=20260905-collect-menu-glass",
+        "assets/pages/story-novel-project-editor/css/02-side-panels.css?v=20261129-naming-refresh",
+        "assets/pages/story-novel-project-editor/css/03-focus-responsive.css?v=20261121-linked-status",
+        "assets/pages/story-novel-project-editor/css/04-advanced-draft-promote.css?v=20261121-draft-progress",
+        "assets/pages/story-novel-project-editor/css/05-text-import.css?v=20260905-source-choice-drop",
+        "assets/pages/story-novel-project-editor/css/06-advanced-editor-settings.css?v=admin-delete-confirm",
+        "assets/pages/story-novel-project-editor/css/07-advanced-word-editing.css?v=20260906-temporary-auto-fit",
+        "assets/shared/css/99-theme-overrides.css?v=20260906-lagoon-muted",
+        "assets/pages/story-novel-project-editor/css/08-mobile-floating-panels.css?v=20261102-local-prep",
+        "assets/pages/story-novel-project-editor/css/09-mobile-settings.css?v=20261102-local-prep",
+        "assets/shared/css/cloud-login.css?v=20261129-recent-loading",
+        "assets/shared/css/linked-review.css?v=20261122-review",
+        "assets/shared/css/project-tabs.css?v=20261205-tab-placeholder",
+        "assets/shared/css/local-file-project.css?v=20261205-removal-progress",
+        "assets/shared/css/document-opening.css?v=20261205-moving-shine",
+        "assets/shared/css/overflow-labels.css?v=20261205-labels",
+        "assets/shared/css/document-naming-opening.css?v=20261205-category-structure"
+      ],
+      "missing": [],
+      "duplicateScripts": [],
+      "inlineChecks": [
+        {
+          "ok": true
+        }
+      ]
+    }
+  ],
+  "syntax": [
+    {
+      "path": "server/src/start.js",
+      "ok": true
+    },
+    {
+      "path": "server/src/db.js",
+      "ok": true
+    },
+    {
+      "path": "server/src/migrate.js",
+      "ok": true
+    },
+    {
+      "path": "server/src/lan.js",
+      "ok": true
+    },
+    {
+      "path": "server/src/http.js",
+      "ok": true
+    }
+  ],
+  "probes": [
+    {
+      "case": "capabilities Origin=https://localhost:8443",
+      "status": 200,
+      "type": "application/json; charset=utf-8",
+      "body": {
+        "protocolVersion": 1,
+        "schemaVersion": 11,
+        "instanceId": "738d8591-d673-42cf-9d2b-9433091d4f27",
+        "maxBatchOperations": 1000,
+        "maxBodyBytes": 2097152,
+        "features": [
+          "deleted-document-read",
+          "project-sessions",
+          "paragraph-records",
+          "revision-checks",
+          "operation-receipts",
+          "change-feed",
+          "metadata-records",
+          "staged-batches",
+          "owner-workspace",
+          "project-info",
+          "render-summaries"
+        ]
+      }
+    },
+    {
+      "case": "capabilities Origin=https://127.0.0.1:8443",
+      "status": 403,
+      "type": "application/json; charset=utf-8",
+      "body": {
+        "error": {
+          "code": "origin_denied",
+          "message": "Origin is not allowed."
+        }
+      }
+    },
+    {
+      "case": "capabilities Origin=null",
+      "status": 200,
+      "type": "application/json; charset=utf-8",
+      "body": {
+        "protocolVersion": 1,
+        "schemaVersion": 11,
+        "instanceId": "738d8591-d673-42cf-9d2b-9433091d4f27",
+        "maxBatchOperations": 1000,
+        "maxBodyBytes": 2097152,
+        "features": [
+          "deleted-document-read",
+          "project-sessions",
+          "paragraph-records",
+          "revision-checks",
+          "operation-receipts",
+          "change-feed",
+          "metadata-records",
+          "staged-batches",
+          "owner-workspace",
+          "project-info",
+          "render-summaries"
+        ]
+      }
+    },
+    {
+      "case": "login JSON null",
+      "status": 500,
+      "body": {
+        "error": {
+          "code": "internal",
+          "message": "Server could not complete the request."
+        }
+      }
+    }
+  ]
+}

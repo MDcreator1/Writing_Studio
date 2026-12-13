@@ -15,8 +15,8 @@ export function projectSessions(database) {
     return database.withClient(async client=>{
       await client.query('BEGIN');
       try {
-        await authorize(client,projectId,actor);
         await client.query('SELECT id FROM projects WHERE id=$1 FOR UPDATE',[projectId]);
+        await authorize(client,projectId,actor);
         const row=(await client.query('SELECT * FROM project_sessions WHERE project_id=$1',[projectId])).rows[0];
         const live=row && new Date(row.expires_at).getTime()>Date.now();
         const owner=live?{deviceName:row.device_name,ipAddress:row.ip_address,expiresAt:row.expires_at}:null;
@@ -25,10 +25,10 @@ export function projectSessions(database) {
         if(action==='release'){
           // Keep the fence after close: a delayed request from an old device must
           // never become valid merely because the current owner closed the tab.
-          await client.query('UPDATE project_sessions SET expires_at=to_timestamp(0) WHERE project_id=$1 AND session_id=$2',[projectId,sessionId]);
+          await client.query('UPDATE project_sessions SET expires_at=to_timestamp(0) WHERE project_id=$1 AND session_id=$2 AND actor_id=$3',[projectId,sessionId,actor]);
         } else if(action==='heartbeat') {
           // Renew a suspended tab only while it still owns the fence. Release explicitly revokes renewal.
-          check(row?.session_id===sessionId && new Date(row.expires_at).getTime()>0,'Project session ended.',423,'project_session_lost');
+          check(row?.session_id===sessionId && row.actor_id===actor && new Date(row.expires_at).getTime()>0,'Project session ended.',423,'project_session_lost');
           await client.query("UPDATE project_sessions SET expires_at=now()+interval '90 seconds' WHERE project_id=$1",[projectId]);
         } else {
           check(action==='acquire'||action==='takeover','Unknown session action.');

@@ -40,6 +40,12 @@ async function restoreProjectFromWorkspaceFolder() {
 let guestWorkspaceRestoreTask=null;
 async function ensureGuestWorkspaceContext(){
   if(workspaceDirectoryHandle)return workspaceDirectoryHandle;
+  if(typeof isLocalOnlyProjectSession==='function'&&!isLocalOnlyProjectSession()){
+    const connection=await recentProjectsConnection();
+    const accountFolder=connection&&await window.LmDatabasePanel?.accountWorkspace?.(connection);
+    if(accountFolder&&!workspaceDirectoryHandle&&!isLocalOnlyProjectSession())workspaceDirectoryHandle=accountFolder;
+    return workspaceDirectoryHandle;
+  }
   if(guestWorkspaceRestoreTask)return guestWorkspaceRestoreTask;
   const task=(async()=>{
     try{
@@ -169,8 +175,8 @@ function chaptersForStorage() {
   }));
 }
 
-function draftsForStorage(includeContent = true) {
-  return chapterDrafts.map(draft => ({
+function draftsForStorage(includeContent = true, drafts = chapterDrafts) {
+  return drafts.map(draft => ({
     id: draft.id,
     title: draft.title,
     content: includeContent ? draft.content : '',
@@ -971,22 +977,25 @@ function clearExplicitEditorDocumentEdit(documentItem) {
   if (documentItem) explicitlyEditedEditorDocuments.delete(documentItem);
 }
 
-async function writeChapterToLocalFile(chapterIndex, textValue) {
+async function writeChapterToLocalFile(chapterIndex, textValue, options = {}) {
   if (!projectDirectoryHandle || !chapters[chapterIndex]) return;
 
   const chapter = chapters[chapterIndex];
   if (!documentTextWriteIsSafe(chapter, textValue)) throw new Error(`Unsafe blank chapter write blocked: ${chapter.contentPath || chapterIndex}`);
   chapter.contentPath = chapter.contentPath || chapterFilePath(chapterIndex);
   const fileHandle = chapter.contentHandle || await getProjectFileHandle(chapter.contentPath, { create: true });
+  options.assertCurrent?.();
 
   chapter.contentHandle = fileHandle;
   await writeFileText(fileHandle, textValue);
-  await writeProjectManifest();
+  options.assertCurrent?.();
+  await writeProjectManifest(undefined, options);
   clearExplicitEditorDocumentEdit(chapter);
 }
 
-async function writeCurrentChapterToLocalFile() {
-  await writeChapterToLocalFile(curChap, getCleanEditorText());
+async function writeCurrentChapterToLocalFile(options = {}) {
+  await writeChapterToLocalFile(curChap, getCleanEditorText(), options);
+  options.assertCurrent?.();
   await window.LmInitialRendering?.syncActiveDocumentData?.();
 }
 
@@ -997,14 +1006,17 @@ async function writeDraftToLocalFile(draftIndex, textValue, options = {}) {
   if (!documentTextWriteIsSafe(draft, textValue)) throw new Error(`Unsafe blank draft write blocked: ${draft.contentPath || draftIndex}`);
   draft.contentPath = draft.contentPath || draftFilePath(draftIndex);
   const fileHandle = draft.contentHandle || await getProjectFileHandle(draft.contentPath, { create: true });
+  options.assertCurrent?.();
 
   draft.contentHandle = fileHandle;
   await writeFileText(fileHandle, textValue);
+  options.assertCurrent?.();
   await writeDraftsDataToProject(options);
   clearExplicitEditorDocumentEdit(draft);
 }
 
 function documentTextWriteIsSafe(documentItem, textValue) {
+  if(['quarantined','failed'].includes(documentItem?._contentLoadState))return false;
   if (String(textValue || '').trim()) return true;
   if (documentItem?._contentLoadState === 'loaded' && documentItem?._contentPresented === true) return true;
   // A real editor mutation is sufficient proof that an empty value is an
@@ -1017,16 +1029,18 @@ function documentTextWriteIsSafe(documentItem, textValue) {
 
 async function writeCurrentDraftToLocalFile(options = {}) {
   await writeDraftToLocalFile(curDraft, getCleanEditorText(),options);
+  options.assertCurrent?.();
   if(!options.skipSnapshotSync)await window.LmInitialRendering?.syncActiveDocumentData?.();
 }
 
-async function writeChapterEditDraftToLocalFile(draftKey, textValue) {
+async function writeChapterEditDraftToLocalFile(draftKey, textValue, options = {}) {
   if (!projectDirectoryHandle || !draftKey || !chapterEditDrafts[draftKey]) return;
 
   const draft = normalizeChapterEditDraft(chapterEditDrafts[draftKey], draftKey);
   const index = Number.isInteger(draft.chapterIndex) && draft.chapterIndex >= 0 ? draft.chapterIndex : curChap;
   draft.contentPath = draft.contentPath || chapterEditDraftFilePath(index);
   const fileHandle = draft.contentHandle || await getProjectFileHandle(draft.contentPath, { create: true });
+  options.assertCurrent?.();
 
   draft.contentHandle = fileHandle;
   draft.content = draft.content || textToEditorHTML(textValue);
@@ -1035,16 +1049,18 @@ async function writeChapterEditDraftToLocalFile(draftKey, textValue) {
   const savedText = String(textValue || '').replace(/\r\n?/g, '\n').trimEnd();
   chapterEditDrafts[draftKey] = draft;
   await writeFileText(fileHandle, savedText);
+  options.assertCurrent?.();
   // Advance the persisted baseline only after the actual file write succeeds.
   draft.lastAutosavedHTML = savedHTML;
   draft.lastAutosavedText = savedText;
-  await writeChapterEditDraftsToProject();
+  await writeChapterEditDraftsToProject(options);
 }
 
-async function writeActiveChapterEditDraftToLocalFile() {
+async function writeActiveChapterEditDraftToLocalFile(options = {}) {
   const draft = activeChapterEditDraft();
   if (!draft) return;
-  await writeChapterEditDraftToLocalFile(draft.chapterKey, getCleanEditorText());
+  await writeChapterEditDraftToLocalFile(draft.chapterKey, getCleanEditorText(), options);
+  options.assertCurrent?.();
   await window.LmInitialRendering?.syncActiveDocumentData?.();
 }
 
@@ -1093,13 +1109,32 @@ async function chapterEditDraftFileMatchesSavedChapter(index = curChap) {
   return draftTitle === chapterTitle && textMatches && formattingMatches;
 }
 
+function captureEditorSaveOwner({ document = true } = {}) {
+  const project = projectDirectoryHandle;
+  const projectGeneration = localProjectSaveGeneration;
+  const documentGeneration = typeof editorDocumentLoadSequence === 'number' ? editorDocumentLoadSequence : null;
+  const database = window.LmDatabaseEditor?.projectIdentity?.();
+  return () => project === projectDirectoryHandle && projectGeneration === localProjectSaveGeneration &&
+    (!document || documentGeneration === (typeof editorDocumentLoadSequence === 'number' ? editorDocumentLoadSequence : null)) &&
+    database === window.LmDatabaseEditor?.projectIdentity?.();
+}
+
+function assertEditorSaveOwner(isCurrent) {
+  if (!isCurrent()) throw Object.assign(new Error('Project or document changed during save.'), { name: 'AbortError' });
+}
+
 async function saveCurrentProject(options = {}) {
   if (window.LmDatabaseEditor?.active()) return window.LmDatabaseEditor.save(options);
   if (!hasActiveStory() || isProjectDataLoading) return;
-  if (isTrashDraftActive()) return;
+  if (isTrashDraftActive() || ['quarantined','failed'].includes(activeEditorDocument()?._contentLoadState)) return;
+  const isCurrent = captureEditorSaveOwner();
+  const assertCurrent = () => assertEditorSaveOwner(isCurrent);
+  const writeOptions = { assertCurrent };
   await window.LmInitialRendering?.ensureFullNamingData?.();
+  assertCurrent();
   if (!options.skipEditorFlush && typeof flushEditorHTMLMemoryCommit === 'function') {
     await flushEditorHTMLMemoryCommit();
+    assertCurrent();
   }
   if (typeof flushEditorInputStatsUpdate === 'function') flushEditorInputStatsUpdate();
   if (typeof flushEditorHistorySnapshot === 'function') flushEditorHistorySnapshot('save');
@@ -1114,31 +1149,40 @@ async function saveCurrentProject(options = {}) {
 
   if (isDraftActive()) {
     await window.LmEditorWorkingCopy?.stageActive?.({ document: activeEditorDocument(), kind: isChapterEditDraftActive() ? 'recovery' : isDraftActive() ? 'draft' : 'chapter', text: getCleanEditorText(), folderHandle: projectDirectoryHandle });
+    assertCurrent();
     const namingChanged = scanActiveEditorForNamingUses(new Date().toISOString());
     saveToStorage();
-    await writeCurrentDraftToLocalFile();
-    await writeNamingDataToProject();
+    await writeCurrentDraftToLocalFile(writeOptions);
+    assertCurrent();
+    await writeNamingDataToProject(writeOptions);
+    assertCurrent();
     if (activeSidePanel === 'naming' && namingChanged) renderTags();
     return;
   }
 
   if (isChapterEditDraftActive()) {
     await window.LmEditorWorkingCopy?.stageActive?.({ document: activeEditorDocument(), kind: isChapterEditDraftActive() ? 'recovery' : isDraftActive() ? 'draft' : 'chapter', text: getCleanEditorText(), folderHandle: projectDirectoryHandle });
+    assertCurrent();
     const namingChanged = scanActiveEditorForNamingUses(new Date().toISOString());
     saveToStorage();
-    await writeActiveChapterEditDraftToLocalFile();
-    await writeNamingDataToProject();
+    await writeActiveChapterEditDraftToLocalFile(writeOptions);
+    assertCurrent();
+    await writeNamingDataToProject(writeOptions);
+    assertCurrent();
     if (activeSidePanel === 'naming' && namingChanged) renderTags();
     return;
   }
 
   await window.LmEditorWorkingCopy?.stageActive?.({ document: activeEditorDocument(), kind: isChapterEditDraftActive() ? 'recovery' : isDraftActive() ? 'draft' : 'chapter', text: getCleanEditorText(), folderHandle: projectDirectoryHandle });
+  assertCurrent();
   persistProjectManifestSnapshot();
   const chapterSavedAt = new Date().toISOString();
   scanCurrentChapterForNamingUses(curChap, getCleanEditorText(), chapterSavedAt);
   saveToStorage();
-  await writeCurrentChapterToLocalFile();
-  await writeNamingDataToProject();
+  await writeCurrentChapterToLocalFile(writeOptions);
+  assertCurrent();
+  await writeNamingDataToProject(writeOptions);
+  assertCurrent();
   if (activeSidePanel === 'naming') renderTags();
 }
 
@@ -1175,6 +1219,7 @@ async function runAutoSave(source = 'idle') {
   // work, but any additional autosave request is queued instead of starting a
   // competing flush/save transaction.
   isAutoSaveRunning = true;
+  const isCurrent = captureEditorSaveOwner();
 
   // Restricted input rendering can still have paragraph patches or a newer
   // innerHTML buffer in flight. Capture the autosave baseline only after that
@@ -1185,11 +1230,17 @@ async function runAutoSave(source = 'idle') {
       await flushEditorHTMLMemoryCommit();
     } catch (error) {
       console.warn(`Autosave (${source}) preflush failed:`, error);
-      setSaveButtonSaved(false);
-      setSaveStatusDot('dirty', text().unsaved);
+      if (isCurrent()) {
+        setSaveButtonSaved(false);
+        setSaveStatusDot('dirty', text().unsaved);
+      }
       finishAutoSaveRun();
       return;
     }
+  }
+  if (!isCurrent()) {
+    finishAutoSaveRun();
+    return;
   }
   const saveSnapshot = getCleanEditorHTML();
   const chapterEditDraft = activeChapterEditDraft();
@@ -1217,6 +1268,7 @@ async function runAutoSave(source = 'idle') {
     // above; avoid doing the same potentially expensive worker/DOM handoff a
     // second time inside saveCurrentProject().
     await saveCurrentProject({ skipEditorFlush: true });
+    if (!isCurrent()) return;
     const currentSnapshot = getCleanEditorHTML();
     const currentChapterEditDraft = activeChapterEditDraft();
     if (currentSnapshot === saveSnapshot) {
@@ -1242,6 +1294,7 @@ async function runAutoSave(source = 'idle') {
       ensureTimedAutoSave();
     }
   } catch (error) {
+    if (!isCurrent()) return;
     console.warn(`Autosave (${source}) failed:`, error);
     setSaveButtonSaved(false);
     setSaveStatusDot('dirty', text().unsaved);
@@ -1251,6 +1304,8 @@ async function runAutoSave(source = 'idle') {
 }
 
 async function commitChapterEditDraftToChapter(snapshot = {}) {
+  const isCurrent = captureEditorSaveOwner();
+  const assertCurrent = () => assertEditorSaveOwner(isCurrent);
   const targetChapterIndex = Number.isInteger(snapshot.chapterIndex) ? snapshot.chapterIndex : curChap;
   const editorHTML = typeof snapshot.editorHTML === 'string' ? snapshot.editorHTML : getCleanEditorHTML();
   const editorText = typeof snapshot.editorText === 'string' ? snapshot.editorText : getCleanEditorText();
@@ -1261,6 +1316,7 @@ async function commitChapterEditDraftToChapter(snapshot = {}) {
     (isEditingChapterTitle || (typeof hasPendingChapterTitleCommit === 'function' && hasPendingChapterTitleCommit()))
   ) {
     const titleCommitted = await commitChapterTitleEdit();
+    assertCurrent();
     if (!titleCommitted) return false;
   }
 
@@ -1320,12 +1376,16 @@ async function commitChapterEditDraftToChapter(snapshot = {}) {
   scanCurrentChapterForNamingUses(targetChapterIndex, editorText, chapterSavedAt);
   persistProjectManifestSnapshot();
   saveToStorage(false);
-  await writeChapterToLocalFile(targetChapterIndex, editorText);
-  await writeNamingDataToProject();
+  await writeChapterToLocalFile(targetChapterIndex, editorText, { assertCurrent });
+  assertCurrent();
+  await writeNamingDataToProject({ assertCurrent });
+  assertCurrent();
   chapter.content = editorHTML;
   saveToStorage(false);
   if (tempDraftPath) await removeProjectFileIfExists(tempDraftPath);
-  await writeChapterEditDraftsToProject();
+  assertCurrent();
+  await writeChapterEditDraftsToProject({ assertCurrent });
+  assertCurrent();
   if (activeSidePanel === 'naming') renderTags();
   loadEditor();
   renderChapters();
@@ -1364,8 +1424,13 @@ async function manualSave() {
   if (window.LmDatabaseEditor?.active()) return window.LmDatabaseEditor.manualSave();
   if (!hasActiveStory()) return;
   if (isTrashDraftActive()) return;
+  const isCurrent = captureEditorSaveOwner();
+  const isCurrentProject = captureEditorSaveOwner({ document: false });
+  const writeOptions = { assertCurrent: () => assertEditorSaveOwner(isCurrent) };
   await window.LmInitialRendering?.ensureFullNamingData?.();
+  if (!isCurrent()) return;
   if (typeof flushEditorHTMLMemoryCommit === 'function') await flushEditorHTMLMemoryCommit();
+  if (!isCurrent()) return;
   if (typeof flushEditorInputStatsUpdate === 'function') flushEditorInputStatsUpdate();
   if (typeof flushEditorHistorySnapshot === 'function') flushEditorHistorySnapshot('manual-save');
   const titleInput = document.getElementById('chapterTitleInput');
@@ -1380,7 +1445,7 @@ async function manualSave() {
     (isEditingChapterTitle || (typeof hasPendingChapterTitleCommit === 'function' && hasPendingChapterTitleCommit()))
   ) {
     const titleCommitted = await commitChapterTitleEdit();
-    if (!titleCommitted) return;
+    if (!titleCommitted || !isCurrent()) return;
   }
   if (
     !isDraftActive() &&
@@ -1394,7 +1459,8 @@ async function manualSave() {
   if (!isDraftActive() && !isChapterEditUnlocked && !isChapterEditDraftActive()) {
     if (preSaveNamingChanged) {
       saveToStorage(false);
-      await writeNamingDataToProject();
+      await writeNamingDataToProject(writeOptions);
+      if (!isCurrent()) return;
       if (activeSidePanel === 'naming') renderTags();
     }
     setSaveButtonSaved(true);
@@ -1405,7 +1471,8 @@ async function manualSave() {
   if (isDraftActive() && getCleanEditorHTML() === lastSavedChapterHTML) {
     if (preSaveNamingChanged) {
       saveToStorage(false);
-      await writeNamingDataToProject();
+      await writeNamingDataToProject(writeOptions);
+      if (!isCurrent()) return;
       if (activeSidePanel === 'naming') renderTags();
     }
     setSaveButtonSaved(true);
@@ -1428,10 +1495,12 @@ async function manualSave() {
     } else {
       await saveCurrentProject();
     }
+    if (committedChapterEdit ? !isCurrentProject() || curChap !== editorSnapshot.chapterIndex || isDraftActive() : !isCurrent()) return;
     rememberCurrentChapterSaved(committedChapterEdit ? editorSnapshot.editorHTML : null);
     setSaveStatusDot('saved', text().saved);
     if (committedChapterEdit) showMiniReminder(text().chapterEditSaved);
   } catch (error) {
+    if (!isCurrent()) return;
     console.warn('Local save failed:', error);
     setSaveButtonSaved(false);
     setDefaultSaveStatus();
@@ -1451,6 +1520,13 @@ function setWorkspaceFolderFeedback(message, needsPermission = false) {
 }
 
 async function connectSelectedWorkspaceFolder(handle) {
+  const account=isHomePage()&&window.LmDatabasePanel?.homeConnection();
+  if(account){
+    await window.LmDatabasePanel.browseAccountFolder(handle,account);
+    workspaceFolderAwaitingPermission=null;
+    hideProjectGate();
+    return showMyFolderLibrary();
+  }
   if(!isHomePage()&&(window.LmDatabaseEditor?.active()||new URLSearchParams(window.location.search).has('databaseProject')||new URLSearchParams(window.location.search).has('linkedProject'))){
     hideProjectGate();
     showMiniReminder('Open Home to choose a workspace. Your cloud account is still connected.');
@@ -1556,10 +1632,7 @@ async function selectLocalProjectFolder() {
     if(typeof showEditorProjectLoadFailure==='function')showEditorProjectLoadFailure('Choose a workspace from Home. Your current account and project connection have been preserved.');
     return;
   }
-  if(isHomePage()&&window.LmDatabasePanel?.homeConnection()){
-    showMiniReminder('दूसरा Local workspace खोलने से पहले Database connection बंद करें।');
-    return;
-  }
+  if(isHomePage()&&window.LmDatabasePanel?.homeConnection())return window.LmDatabasePanel.openHomeFolder();
   if (workspacePickerPending) return;
   if (!supportsLocalProjectFolders()) {
     showProjectGate(text().projectUnsupported);

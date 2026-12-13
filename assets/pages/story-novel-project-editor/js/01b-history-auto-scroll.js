@@ -3,6 +3,9 @@ function restoreEditorHistorySnapshot(snapshot, options = {}) {
   if (!editor || !snapshot) return false;
   const targetSelection = options.selection || snapshot.selection;
   const restoreSequence = ++editorHistoryRestoreSequence;
+  const documentSequence = editorDocumentLoadSequence;
+  const isCurrentRestore = () => restoreSequence === editorHistoryRestoreSequence &&
+    documentSequence === editorDocumentLoadSequence;
   if (activeVirtualEditorDocument) {
     virtualEditorHistoryInputSuppressionUntil = performance.now() + 2000;
     prepareVirtualEditorHistoryRestore();
@@ -53,11 +56,9 @@ function restoreEditorHistorySnapshot(snapshot, options = {}) {
       updateEditorScrollThumb(false);
       positionEditorAutoScrollDepthMarker();
       const restoreMaterializedSelection = () => {
-        if (restoreSequence !== editorHistoryRestoreSequence || !targetSelection) return;
+        if (!isCurrentRestore() || activeVirtualEditorDocument !== state || !targetSelection) return;
         editor.focus({ preventScroll: true });
-        const restored = activeVirtualEditorDocument === state
-          ? restoreVirtualEditorGlobalSelection(editor, targetSelection)
-          : restoreEditorHistorySelection(editor, targetSelection);
+        const restored = restoreVirtualEditorGlobalSelection(editor, targetSelection);
         if (!restored) restoreEditorHistorySelectionByTextOffset(editor, targetSelection);
       };
       restoreMaterializedSelection();
@@ -120,7 +121,7 @@ function restoreEditorHistorySnapshot(snapshot, options = {}) {
   }
 
   const restoreSelection = () => {
-    if (restoreSequence !== editorHistoryRestoreSequence) return;
+    if (!isCurrentRestore()) return;
     editor.focus({ preventScroll: true });
     const restoredSelection = restoreEditorHistorySelection(editor, targetSelection);
     if (!restoredSelection) {
@@ -149,13 +150,17 @@ function undoEditorHistory() {
   if (!flushPendingEditorHistoryInput()) return false;
   if (!editorHistoryStack.length || editorHistoryIndex <= 0) return false;
   const operation = editorHistoryStack[editorHistoryIndex]?.operation;
-  editorHistoryIndex -= 1;
-  const restored = restoreEditorHistorySnapshot(editorHistoryStack[editorHistoryIndex], {
-    selection: operation?.beforeSelection || editorHistoryStack[editorHistoryIndex]?.selection,
+  const targetIndex = editorHistoryIndex - 1;
+  const snapshot = editorHistoryStack[targetIndex];
+  const restored = restoreEditorHistorySnapshot(snapshot, {
+    selection: operation?.beforeSelection || snapshot?.selection,
     preserveMaterializedDOM,
     autoScroll: false
   });
-  if (restored) persistEditorHistory();
+  if (restored) {
+    editorHistoryIndex = targetIndex;
+    persistEditorHistory();
+  }
   return restored;
 }
 
@@ -164,14 +169,17 @@ function redoEditorHistory() {
   virtualEditorHistoryInputSuppressionUntil = performance.now() + 2000;
   if (!flushPendingEditorHistoryInput()) return false;
   if (!editorHistoryStack.length || editorHistoryIndex >= editorHistoryStack.length - 1) return false;
-  editorHistoryIndex += 1;
-  const snapshot = editorHistoryStack[editorHistoryIndex];
+  const targetIndex = editorHistoryIndex + 1;
+  const snapshot = editorHistoryStack[targetIndex];
   const restored = restoreEditorHistorySnapshot(snapshot, {
-    selection: snapshot.operation?.afterSelection || snapshot.selection,
+    selection: snapshot?.operation?.afterSelection || snapshot?.selection,
     preserveMaterializedDOM,
     autoScroll: false
   });
-  if (restored) persistEditorHistory();
+  if (restored) {
+    editorHistoryIndex = targetIndex;
+    persistEditorHistory();
+  }
   return restored;
 }
 
@@ -464,7 +472,7 @@ function scanActiveEditorForNamingUses(savedAt = new Date().toISOString(), docum
 function syncEditorPlaceholderState() {
   const editor = document.getElementById('editor');
   const isEmpty = isEditorVisuallyEmpty(editor);
-  if (isEmpty && editor.innerHTML) editor.replaceChildren();
+  if (isEmpty && editor.innerHTML && !window.LmLocalMarkdown?.isDocument(activeEditorDocument())) editor.replaceChildren();
   editor.classList.toggle('is-empty', isEmpty);
 }
 

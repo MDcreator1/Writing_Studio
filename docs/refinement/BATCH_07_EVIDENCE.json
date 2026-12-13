@@ -1,0 +1,65 @@
+{
+  "generatedAt": "2026-12-10T11:10:39.525Z",
+  "isolation": "Mock SQL predicates, VM profile and fake fetch; no real database/network/files changed",
+  "snapshot": [
+    {
+      "path": "assets/shared/js/06l-remote-adapter.js",
+      "sha256": "d82168a42eeeba24fd95006c5dd801e761e23436a0c06caba672c490038d80f2"
+    },
+    {
+      "path": "assets/shared/js/06m-database-profiles.js",
+      "sha256": "e29c22d4156b1943cdee6ccff0993feacb9e5c97a203a152cb692271427d258d"
+    },
+    {
+      "path": "assets/shared/js/06o-database-editor.js",
+      "sha256": "4f2b40ab824452b798963eb9b211f1016d97cd940a3791d16de162e9facb417e"
+    },
+    {
+      "path": "assets/shared/js/06q-folder-sync.js",
+      "sha256": "791de7110a68bfe7ebad313363329bc846b339e28b290f3adc02aaf82a6790a2"
+    },
+    {
+      "path": "assets/shared/js/06v-linked-review.js",
+      "sha256": "c81a5b66defd6690238b80e5f4f1f2149eeb7c1cc7fc3596ba053064e51581e8"
+    },
+    {
+      "path": "server/src/storage.js",
+      "sha256": "78fc719e10cda6607360c3e90abf062c59837b5a734a16d451c283269048ea29"
+    },
+    {
+      "path": "server/src/staging.js",
+      "sha256": "8fd94be02bea170271040ffc39ff4f2ca01719c520baccbe2bfbb3e0b52ba500"
+    },
+    {
+      "path": "server/src/project-sessions.js",
+      "sha256": "5e78b665be20dc8a0e1d351f275e2167929c3cad88deab44f3fb76403c52fa47"
+    },
+    {
+      "path": "server/src/http.js",
+      "sha256": "8807fd244b586fc7299fba1666f38220659b3b669746051feb3408924ad46ce9"
+    },
+    {
+      "path": "server/src/cloud-administration.js",
+      "sha256": "a3b9b26445bec39dfb8def6a4504d6834b323d63d1da0bba96f3e9f533aaf02e"
+    }
+  ],
+  "probes": [
+    {
+      "name": "shared project authorization predicate",
+      "checksBlockedFlag": false,
+      "checksDeletedFlag": true,
+      "checksOwner": true
+    },
+    {
+      "name": "profile list containing null",
+      "threw": true,
+      "message": "Cannot read properties of null (reading 'id')"
+    },
+    {
+      "name": "remote error response JSON null",
+      "code": "network",
+      "status": 0,
+      "message": "Could not reach the storage server."
+    }
+  ]
+}

@@ -390,16 +390,30 @@ async function saveStoredDirectoryHandle(handle, key = PROJECT_HANDLE_KEY) {
 async function deleteStoredDirectoryHandle(key = PROJECT_HANDLE_KEY) {
   const db = await openProjectDB();
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction(PROJECT_DB_STORE, 'readwrite');
-    transaction.objectStore(PROJECT_DB_STORE).delete(key);
-    transaction.oncomplete = () => {
+    let transaction;
+    let timer;
+    let settled = false;
+    const finish = error => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       db.close();
-      resolve();
+      if (error) reject(error);
+      else resolve();
     };
-    transaction.onerror = () => {
-      db.close();
-      reject(transaction.error);
-    };
+    try {
+      transaction = db.transaction(PROJECT_DB_STORE, 'readwrite');
+      transaction.oncomplete = () => finish();
+      transaction.onabort = transaction.onerror = () =>
+        finish(transaction.error || new Error('Removing the saved folder connection was aborted.'));
+      timer = setTimeout(() => {
+        finish(new Error('Removing the saved folder connection timed out.'));
+        try { transaction.abort(); } catch { /* The transaction may already have finished. */ }
+      }, 10000);
+      transaction.objectStore(PROJECT_DB_STORE).delete(key);
+    } catch (error) {
+      finish(error);
+    }
   });
 }
 
@@ -478,8 +492,9 @@ function deleteActiveEditorStateForStory(folderName = '', typeFolderName = curre
 }
 
 async function verifyProjectPermission(handle, requestPermission = false) {
+  if (!handle) return false;
   const options = { mode: 'readwrite' };
-  if ((await handle.queryPermission(options)) === 'granted') return true;
+  if ((await boundedProjectFolderRead(() => handle.queryPermission(options))) === 'granted') return true;
   if (!requestPermission) return false;
   return (await handle.requestPermission(options)) === 'granted';
 }
@@ -503,7 +518,9 @@ function syncProjectStorageRoute(binding) {
   window.history.replaceState({},'',url);
 }
 
+let localProjectSaveGeneration = 0;
 function setActiveProjectFolder(handle) {
+  if (handle !== projectDirectoryHandle) localProjectSaveGeneration++;
   window.LmLinkedReview?.releaseActive(handle);
   window.LmDatabaseEditor?.leave({ clearRoute: Boolean(handle) });
   projectDirectoryHandle = handle;
@@ -608,12 +625,12 @@ async function readProjectDetailsCacheFile(filename = 'total-mentions.json') {
       if (error?.name !== 'NotFoundError') {
         console.warn('Project details cache read failed:', path, error);
       }
+      return null;
     }
   }
 
-  const folderName = typeof projectDirectoryHandle !== 'undefined' && projectDirectoryHandle?.name
-    ? projectDirectoryHandle.name
-    : localStorage.getItem('lm_project_folder_name') || 'default';
+  const remote=window.LmDatabaseEditor?.current?.();
+  const folderName=remote?encodeURIComponent(JSON.stringify([remote.profileId,remote.projectId])):localStorage.getItem('lm_project_folder_name')||'default';
   const localKey = `lm_project_details_cache_${typeof uniqueNameKey === 'function' ? uniqueNameKey(folderName) : folderName}_${filename.replace(/[^a-z0-9_-]/gi, '_')}`;
   try {
     const raw = localStorage.getItem(localKey);
@@ -634,11 +651,11 @@ async function writeProjectDetailsCacheFile(filename = 'total-mentions.json', da
     } catch (error) {
       console.warn('Project details cache file write failed:', path, error);
     }
+    return;
   }
 
-  const folderName = typeof projectDirectoryHandle !== 'undefined' && projectDirectoryHandle?.name
-    ? projectDirectoryHandle.name
-    : localStorage.getItem('lm_project_folder_name') || 'default';
+  const remote=window.LmDatabaseEditor?.current?.();
+  const folderName=remote?encodeURIComponent(JSON.stringify([remote.profileId,remote.projectId])):localStorage.getItem('lm_project_folder_name')||'default';
   const localKey = `lm_project_details_cache_${typeof uniqueNameKey === 'function' ? uniqueNameKey(folderName) : folderName}_${filename.replace(/[^a-z0-9_-]/gi, '_')}`;
   try {
     localStorage.setItem(localKey, jsonString);
@@ -846,6 +863,7 @@ async function writeProjectManifest(manifest = chaptersToManifest(), options = {
     // Do not replace the legacy manifest until its detached facts file exists.
     await window.LmFactsPanelData.ensureLegacyMigration();
   }
+  options.assertCurrent?.();
   const createdAt = manifest.createdAt || projectManifest?.createdAt || new Date().toISOString();
   const updatedAt = options.touchUpdated === false
     ? manifest.updatedAt || projectManifest?.updatedAt || createdAt
@@ -857,12 +875,16 @@ async function writeProjectManifest(manifest = chaptersToManifest(), options = {
   }));
   if (includedFacts?.length) storyFacts = includedFacts;
   const manifestHandle = await getProjectFileHandle(PROJECT_MANIFEST_FILE, { create: true });
+  await window.LmProjectHealth?.protect(projectDirectoryHandle,PROJECT_MANIFEST_FILE,manifestHandle);
+  options.assertCurrent?.();
   const manifestPayload = JSON.stringify(projectManifest, null, 2);
   await writeFileText(manifestHandle, manifestPayload);
   if (await readFileText(manifestHandle) !== manifestPayload) throw new Error('Project manifest verification failed.');
+  options.assertCurrent?.();
   cacheProjectManifest(projectManifest);
-  await window.LmProjectData?.writeFolder();
-  await window.LmInitialRendering?.syncLeftPanelData?.();
+  if(!options.skipDerivedData)await window.LmProjectData?.writeFolder();
+  options.assertCurrent?.();
+  if(!options.skipSnapshotSync)await window.LmInitialRendering?.syncLeftPanelData?.();
 }
 
 function isNewsProjectType(type) {
@@ -923,6 +945,72 @@ async function writeNewsDeskProjectDataToDirectory(directoryHandle, state) {
   await writeFileText(dataHandle, JSON.stringify(state, null, 2));
 }
 
+const pendingLocalProjectCreations = new WeakMap();
+function localProjectCreationKey(title, type) {
+  return JSON.stringify([type, uniqueNameKey(sanitizeStoryFolderName(title))]);
+}
+
+function pendingLocalProjectCreation(title, type) {
+  return pendingLocalProjectCreations.get(workspaceDirectoryHandle)?.get(localProjectCreationKey(title, type));
+}
+
+async function prepareLocalProjectCreation(title, type, build) {
+  const workspace = workspaceDirectoryHandle;
+  let pending = pendingLocalProjectCreations.get(workspace);
+  if (!pending) pendingLocalProjectCreations.set(workspace, pending = new Map());
+  const key = localProjectCreationKey(title, type);
+  let job = pending.get(key);
+  if (!job) {
+    job = { ...build(), attempted: new Set(), verified: new Set() };
+    job.folder = createUniqueStoryDirectory(title, type);
+    pending.set(key, job);
+    try { await job.folder; }
+    catch (error) { pending.delete(key); throw error; }
+  }
+  const handle = await job.folder;
+  const checkWorkspace = () => {
+    if (workspace !== workspaceDirectoryHandle) throw new Error('Return to the original workspace to retry project creation.');
+  };
+  checkWorkspace();
+  try {
+    if (job.seeded) return { job, handle, checkWorkspace, complete: () => pending.delete(key) };
+    for (const name of job.directories || []) await handle.getDirectoryHandle(name, { create: true });
+    for (const [path, value] of job.files) {
+      checkWorkspace();
+      const parts = path.split('/');
+      const name = parts.pop();
+      let directory = handle;
+      for (const part of parts) directory = await directory.getDirectoryHandle(part, { create: true });
+      let file;
+      try { file = await directory.getFileHandle(name); }
+      catch (error) { if (error?.name !== 'NotFoundError') throw error; }
+      if (file) {
+        const existing = await readFileText(file);
+        if (job.attempted.has(path) && existing === value) {
+          job.verified.add(path);
+          continue;
+        }
+        if (job.verified.has(path) || !job.attempted.has(path) || existing !== '') {
+          throw new Error('Seed file changed and was kept: ' + path);
+        }
+      } else {
+        if (job.verified.has(path)) throw new Error('A verified seed file is missing: ' + path);
+        file = await directory.getFileHandle(name, { create: true });
+        job.attempted.add(path);
+      }
+      checkWorkspace();
+      await writeFileText(file, value);
+      if (await readFileText(file) !== value) throw new Error('Could not verify ' + path + '.');
+      job.verified.add(path);
+    }
+  } catch (error) {
+    throw new Error('Project setup is incomplete. Retry Create with the same name in this workspace: ' + error.message, { cause: error });
+  }
+  checkWorkspace();
+  job.seeded = true;
+  return { job, handle, checkWorkspace, complete: () => pending.delete(key) };
+}
+
 async function activateNewsProjectHandle(newsHandle, typeFolderName, manifest, options={}) {
   await window.LmLinkedReview?.beforeOpen(newsHandle,options);
   manifest=await readProjectManifestFromDirectory(newsHandle);
@@ -939,27 +1027,33 @@ async function activateNewsProjectHandle(newsHandle, typeFolderName, manifest, o
 }
 
 async function createNewsProjectFromInfoForm(storyTitle, typeFolderName, {sync=false}={}) {
-  const newsHandle = await createUniqueStoryDirectory(storyTitle, 'news');
-  const createdAt = new Date().toISOString();
-  const manifest = normalizeProjectManifest({
-    ...createProjectManifest(storyTitle),
-    type: 'news',
-    author: document.getElementById('storyAuthorInp')?.value.trim() || '',
-    language: document.getElementById('storyLanguageInp')?.value === 'hi' ? 'hi' : 'en',
-    synopsis: document.getElementById('storySynopsisInp')?.value.trim() || '',
-    createdAt,
-    updatedAt: createdAt
+  const creation = await prepareLocalProjectCreation(storyTitle, 'news', () => {
+    const createdAt = new Date().toISOString();
+    const manifest = normalizeProjectManifest({
+      ...createProjectManifest(storyTitle),
+      type: 'news',
+      author: document.getElementById('storyAuthorInp')?.value.trim() || '',
+      language: document.getElementById('storyLanguageInp')?.value === 'hi' ? 'hi' : 'en',
+      synopsis: document.getElementById('storySynopsisInp')?.value.trim() || '',
+      createdAt,
+      updatedAt: createdAt
+    });
+    const newsState = createNewsDeskProjectState(manifest);
+    return { manifest, newsState, files: [
+      [NEWS_PROJECT_DATA_FILE, JSON.stringify(newsState, null, 2)],
+      [PROJECT_MANIFEST_FILE, JSON.stringify(manifest, null, 2)]
+    ] };
   });
-  const newsState = createNewsDeskProjectState(manifest);
-  const manifestHandle = await newsHandle.getFileHandle(PROJECT_MANIFEST_FILE, { create: true });
-  await writeFileText(manifestHandle, JSON.stringify(manifest, null, 2));
-  await writeNewsDeskProjectDataToDirectory(newsHandle, newsState);
-  if(sync){
-    try{await window.LmDatabasePanel.linkNewHomeProject(newsHandle);}
-    catch(error){showMiniReminder('Local project created. Sync: '+error.message);return;}
+  const { handle: newsHandle, job } = creation;
+  const { manifest, newsState } = job;
+  if(sync && !job.linked){
+    try{await window.LmDatabasePanel.linkNewHomeProject(newsHandle);job.linked=true;}
+    catch(error){throw new Error('Local News project saved. Sync is pending. Retry Create with the same name: '+error.message);}
   }
+  creation.checkWorkspace();
   await activateNewsProjectHandle(newsHandle, typeFolderName, manifest);
   await finishProjectLibraryOpen({ handle: newsHandle, typeFolderName }, manifest);
+  creation.complete();
   const newsLocalKey = uniqueNameKey(projectWorkspacePath(newsHandle.name || '', typeFolderName));
   if (newsLocalKey) localStorage.setItem(`lm_newsdesk_state_v1:${newsLocalKey}`, JSON.stringify(newsState));
   localStorage.setItem(WORKSPACE_FOLDER_KEY, workspaceDirectoryHandle?.name || '');
@@ -1000,17 +1094,20 @@ async function writeNamingDataToProject(options = {}) {
   return window.LmNamingFileSafety.writeCurrentProject(targetHandle, options);
 }
 
-async function readWordEditingDataFromProject(targetDirectoryHandle = projectDirectoryHandle) {
+async function readWordEditingDataFromProject(targetDirectoryHandle = projectDirectoryHandle, { strict = false } = {}) {
   if (window.LmDatabaseEditor?.active() && !targetDirectoryHandle) return window.LmDatabaseEditor.dictionaryPayload();
   if (!targetDirectoryHandle) return null;
+  let found = false;
   try {
     const fileHandle = await targetDirectoryHandle.getFileHandle(PROJECT_WORD_EDITING_FILE);
+    found = true;
     const content = await readFileText(fileHandle);
-    if (!content) return null;
+    if (!content && !strict) return null;
     const parsed = JSON.parse(content);
-    if (parsed && typeof parsed === 'object') return parsed;
+    if (parsed && typeof parsed === 'object' && (!strict || !Array.isArray(parsed))) return parsed;
+    if (strict) throw new Error('Invalid word editing dictionary format.');
   } catch (error) {
-    /* File might not exist in project yet. */
+    if (strict && (found || error?.name !== 'NotFoundError')) throw error;
   }
   return null;
 }
@@ -1345,15 +1442,24 @@ function validateNamingEntryDocumentLinksOnProjectOpen() {
 }
 
 async function readDraftsDataFromProject() {
-  if (!projectDirectoryHandle) return;
+  const project = projectDirectoryHandle;
+  if (!project) return;
+  let draftsHandle;
   try {
-    const draftsHandle = await getProjectFileHandle(PROJECT_DRAFTS_FILE);
-    const draftData = JSON.parse(await readFileText(draftsHandle));
-    chapterDrafts = normalizeDrafts(Array.isArray(draftData) ? draftData : draftData.drafts);
+    draftsHandle = await getProjectFileHandle(PROJECT_DRAFTS_FILE);
   } catch (error) {
-    chapterDrafts = normalizeDrafts(chapterDrafts);
+    if (error?.name !== 'NotFoundError') throw error;
+    if (project !== projectDirectoryHandle) return;
+    chapterDrafts = [];
     await writeDraftsDataToProject();
+    return;
   }
+  // A failed read of an existing file is not a request to initialize it.
+  const draftData = JSON.parse(await readFileText(draftsHandle));
+  const drafts = Array.isArray(draftData) ? draftData : draftData?.drafts;
+  if (!Array.isArray(drafts)) throw new Error('Invalid draft metadata format.');
+  if (project !== projectDirectoryHandle) return;
+  chapterDrafts = normalizeDrafts(drafts);
   localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(draftsForStorage(false)));
 }
 
@@ -1361,10 +1467,14 @@ async function writeDraftsDataToProject(options = {}) {
   if (!projectDirectoryHandle) return;
   chapterDrafts = normalizeDrafts(chapterDrafts);
   const draftsHandle = await getProjectFileHandle(PROJECT_DRAFTS_FILE, { create: true });
+  await window.LmProjectHealth?.protect(projectDirectoryHandle,PROJECT_DRAFTS_FILE,draftsHandle);
+  options.assertCurrent?.();
   const draftsPayload = JSON.stringify({ drafts: draftsForStorage(false) }, null, 2);
   await writeFileText(draftsHandle, draftsPayload);
   if (await readFileText(draftsHandle) !== draftsPayload) throw new Error('Draft metadata verification failed.');
-  localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(draftsForStorage(false)));
+  options.assertCurrent?.();
+  try { localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(draftsForStorage(false))); }
+  catch(error) { console.warn('Draft browser cache update skipped:',error); }
   if(!options.skipSnapshotSync)await window.LmInitialRendering?.syncLeftPanelData?.();
 }
 
@@ -1373,13 +1483,14 @@ async function readTrashDraftsDataFromProject() {
   try {
     const trashHandle = await getProjectFileHandle(PROJECT_TRASH_DRAFTS_FILE);
     const trashData = JSON.parse(await readFileText(trashHandle));
-    chapterTrashDrafts = normalizeTrashDrafts(Array.isArray(trashData) ? trashData : trashData.drafts);
+    const rows=Array.isArray(trashData)?trashData:trashData?.drafts;
+    if(!Array.isArray(rows)||rows.some(row=>!row||typeof row!=='object'))throw Error('Invalid Trash/Trash_Drafts.json');
+    chapterTrashDrafts = normalizeTrashDrafts(rows);
   } catch (error) {
     if (error.name !== 'NotFoundError') {
-      console.warn('Trash drafts read failed:', error);
+      throw new Error('Trash/Trash_Drafts.json: '+error.message,{cause:error});
     }
-    chapterTrashDrafts = normalizeTrashDrafts(chapterTrashDrafts);
-    if (chapterTrashDrafts.length) await writeTrashDraftsDataToProject();
+    chapterTrashDrafts = [];
   }
   localStorage.setItem(TRASH_DRAFTS_STORAGE_KEY, JSON.stringify(trashDraftsForStorage(false)));
 }
@@ -1390,34 +1501,46 @@ async function writeTrashDraftsDataToProject() {
   if (!projectDirectoryHandle) return;
   await getProjectDirectoryHandle(PROJECT_TRASH_DIR, { create: true });
   const trashHandle = await getProjectFileHandle(PROJECT_TRASH_DRAFTS_FILE, { create: true });
+  await window.LmProjectHealth?.protect(projectDirectoryHandle,PROJECT_TRASH_DRAFTS_FILE,trashHandle);
   await writeFileText(trashHandle, JSON.stringify({ drafts: trashDraftsForStorage(false) }, null, 2));
   await window.LmInitialRendering?.syncLeftPanelData?.();
 }
 
 async function readChapterEditDraftsFromProject() {
   if (!projectDirectoryHandle) return;
-  await removeRemovedChapterEditDraftsFile();
   try {
     const draftsHandle = await getProjectFileHandle(PROJECT_CHAPTER_EDIT_DRAFTS_FILE);
     const draftData = JSON.parse(await readFileText(draftsHandle));
-    chapterEditDrafts = normalizeChapterEditDrafts(draftData?.drafts || draftData);
+    const rows=draftData?.drafts??draftData;
+    if(!rows||typeof rows!=='object'||Object.values(rows).some(row=>!row||typeof row!=='object'))throw Error('Invalid edit draft metadata');
+    chapterEditDrafts = normalizeChapterEditDrafts(rows);
   } catch (error) {
-    chapterEditDrafts = normalizeChapterEditDrafts(chapterEditDrafts);
+    if(error.name!=='NotFoundError')throw new Error('Temp_Chapter_Draft.json: '+error.message,{cause:error});
+    chapterEditDrafts = normalizeChapterEditDrafts([]);
   }
   localStorage.setItem(CHAPTER_EDIT_DRAFTS_STORAGE_KEY, JSON.stringify(chapterEditDrafts));
 }
 
-async function writeChapterEditDraftsToProject() {
+async function writeChapterEditDraftsToProject(options = {}) {
   chapterEditDrafts = normalizeChapterEditDrafts(chapterEditDrafts);
   localStorage.setItem(CHAPTER_EDIT_DRAFTS_STORAGE_KEY, JSON.stringify(chapterEditDrafts));
   if (!projectDirectoryHandle) return;
-  await removeRemovedChapterEditDraftsFile();
+  options.assertCurrent?.();
   const storedDrafts = chapterEditDraftsForStorage(false);
   if (!storedDrafts.length) {
+    if(window.LmProjectHealth){
+      let previous;
+      try{previous=await getProjectFileHandle(PROJECT_CHAPTER_EDIT_DRAFTS_FILE);}
+      catch(error){if(error.name!=='NotFoundError')throw error;}
+      if(previous)await window.LmProjectHealth.protect(projectDirectoryHandle,PROJECT_CHAPTER_EDIT_DRAFTS_FILE,previous);
+    }
+    options.assertCurrent?.();
     await removeProjectFileIfExists(PROJECT_CHAPTER_EDIT_DRAFTS_FILE);
     return;
   }
   const draftsHandle = await getProjectFileHandle(PROJECT_CHAPTER_EDIT_DRAFTS_FILE, { create: true });
+  await window.LmProjectHealth?.protect(projectDirectoryHandle,PROJECT_CHAPTER_EDIT_DRAFTS_FILE,draftsHandle);
+  options.assertCurrent?.();
   await writeFileText(draftsHandle, JSON.stringify({ drafts: storedDrafts }, null, 2));
 }
 
@@ -1430,6 +1553,17 @@ function persistChapterEditDrafts() {
   }
 }
 
+// A directory name is not a unique identity. Save only a verified recovery copy.
+async function cacheFolderNaming(handle,data){
+  if(!handle?.getUniqueId)return;
+  try{
+    const identity=await handle.getUniqueId();
+    if(identity&&handle===projectDirectoryHandle){
+      localStorage.setItem(NAMING_STORAGE_KEY+':recovery',JSON.stringify({identity,data}));
+    }
+  }catch(error){console.warn('Folder Naming cache unavailable:',error);}
+}
+
 function saveNamingData(options = {}) {
   if (window.LmDatabaseEditor?.active()) return window.LmDatabaseEditor.persistNaming(options).catch(error => console.warn('Database Naming save failed:', error.message));
   // A validated single-entry edit does not require normalizing the entire novel
@@ -1438,6 +1572,7 @@ function saveNamingData(options = {}) {
   if (!skipNormalization) namingData = normalizeNamingData(namingData);
   localStorage.setItem(NAMING_STORAGE_KEY, JSON.stringify(namingData));
   if (projectDirectoryHandle) {
+    void cacheFolderNaming(projectDirectoryHandle,namingData);
     writeNamingDataToProject(writeOptions).catch(error => {
       console.warn('Naming data save failed:', error);
       showMiniReminder('नाम का बदलाव ब्राउज़र में सुरक्षित है, लेकिन प्रोजेक्ट फ़ाइल सेव नहीं हो सकी।');
@@ -1446,11 +1581,18 @@ function saveNamingData(options = {}) {
 }
 
 async function loadLocalProject(handle, shouldStoreHandle = true, options = {}) {
+  const report=stage=>window.LmProjectTabsHost?.reportOpening?.(window,stage);
+  report('Recovering interrupted project changes');
+  await window.LmNamingFileSafety?.recoverPromotion?.(handle);
+  report('Checking project metadata');
+  await window.LmProjectHealth?.preflight(handle);
+  report('Checking linked-project state');
   if (window.LmDatabaseEditor?.active()) await window.LmDatabaseEditor.prepareLeave();
   await window.LmLinkedReview?.beforeOpen(handle,{connection:options.linkedConnection,localOnly:options.localOnly});
   if(window.LmDatabaseEditor?.active())window.LmDatabaseEditor.leave({clearRoute:true});
   try {
   window.LmLinkedReview?.releaseActive(handle);
+  report('Waiting for local folder access');
   await window.LmFolderSync?.holdLocalEditor(handle);
   isProjectDataLoading = true;
   clearTimeout(autoSaveTimer);
@@ -1479,13 +1621,14 @@ async function loadLocalProject(handle, shouldStoreHandle = true, options = {}) 
     activeChapterEditKey = null;
     isChapterEditUnlocked = false;
   }
+  localProjectSaveGeneration++;
   projectDirectoryHandle = handle;
+  report('Reading project file references');
   await window.LmLocalFileProject?.prepare(handle);
   if(window.LmLocalFileProject?.active()){
     chapterTrashDrafts=[];
     chapterEditDrafts=normalizeChapterEditDrafts([]);
   }
-  await window.LmNamingFileSafety?.recoverPromotion?.(handle);
   setActiveProjectTypeFolderName(nextTypeFolderName);
   window.LmWorkspaceSectionLoader?.reset?.();
   isDraftTrashMode = false;
@@ -1494,6 +1637,7 @@ async function loadLocalProject(handle, shouldStoreHandle = true, options = {}) 
   selectedTrashDraftIndexes.clear();
   lastSelectedTrashDraftIndex = null;
   const chapterSidebarData = window.LmChapterSidebarData;
+  report('Reading chapter and part metadata');
   const sidebarDataLoaded = chapterSidebarData?.loadProjectData
     ? await chapterSidebarData.loadProjectData()
     : await (async () => {
@@ -1516,16 +1660,18 @@ async function loadLocalProject(handle, shouldStoreHandle = true, options = {}) 
   // Resolve the complete authoritative Naming dataset before lazy projections.
   // A different project's browser cache must never seed a missing source file.
   let namingRecovery = normalizeNamingData();
-  if (shouldRestoreSavedTarget) {
+  if (shouldRestoreSavedTarget && handle.getUniqueId && !projectManifest?.namingData) {
     try {
-      const cachedNaming = JSON.parse(localStorage.getItem(NAMING_STORAGE_KEY) || 'null');
-      if (Array.isArray(cachedNaming?.categories) && Array.isArray(cachedNaming?.entries)) namingRecovery = cachedNaming;
-    } catch (_error) { /* Invalid cache is not an authoritative dataset. */ }
+      const cache=JSON.parse(localStorage.getItem(NAMING_STORAGE_KEY+':recovery')||'null');
+      if(cache?.identity && cache.identity===await handle.getUniqueId() &&
+        Array.isArray(cache.data?.categories)&&Array.isArray(cache.data?.entries))namingRecovery=cache.data;
+    } catch (_error) { /* Never use unverified, shared browser data. */ }
   }
   namingData = normalizeNamingData(await window.LmNamingFileSafety.migrateAuthoritative(
     handle, projectManifest?.namingData || namingRecovery
   ));
   window.LmFirstProjectOpenMismatchRepair?.begin?.(handle);
+  report('Reading project settings');
   loadPasteCopySettings();
   await window.LmProjectData?.loadFolder(handle);
   loadAutoScrollSettingsFromManifest();
@@ -1546,6 +1692,7 @@ async function loadLocalProject(handle, shouldStoreHandle = true, options = {}) 
   chapterSidebarData?.renderProjectData?.();
 
   if (window.LmWorkspaceSectionLoader?.loadProjectOpenSections) {
+    report('Loading active document and Naming data');
     await window.LmWorkspaceSectionLoader.loadProjectOpenSections({ activeRightPanel: activeSidePanel });
   } else {
     await Promise.all([
@@ -1562,6 +1709,7 @@ async function loadLocalProject(handle, shouldStoreHandle = true, options = {}) 
     await ensureActiveDocumentContentLoaded();
   }
 
+  report('Preparing the project editor');
   if (shouldStoreHandle) await saveProjectHandle(handle);
   localStorage.setItem(PROJECT_MODE_KEY, 'local');
   localStorage.setItem(PROJECT_FOLDER_KEY, handle.name || '');

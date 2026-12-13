@@ -10,7 +10,7 @@ for(const fail of [false,true])test('local-file loading lasts through opening an
   const file={name:'notes.txt',isSameEntry:async()=>false};
   const records=new Map(),data={'Local_Files.json':{version:1,id:'project',files:[]},'Story_Drafts.json':{drafts:[]},'Chapters_info.json':{title:'Local File Project'}};
   let allowSave,finishOpen,openStarted=false;
-  const source={showOpenFilePicker:async()=>[file],LmProjectTabPage:{context:()=>({workspace}),prepareClose:()=>new Promise(resolve=>{allowSave=resolve;})},projectTypeFolderName:()=> 'Novels',createDefaultDraft:()=>({}),normalizeDraft:row=>row,
+  const source={showOpenFilePicker:async options=>{assert.ok(options.types[0].accept['text/markdown'].includes('.md'));assert.ok(options.types[0].accept['text/plain'].includes('.txt'));return [file];},LmProjectTabPage:{context:()=>({workspace}),prepareClose:()=>new Promise(resolve=>{allowSave=resolve;})},projectTypeFolderName:()=> 'Novels',createDefaultDraft:()=>({}),normalizeDraft:row=>row,
     LmProjectTabsHost:{shouldIntercept:()=>true,openLocalFile:()=>{openStarted=true;return new Promise((resolve,reject)=>{finishOpen=()=>{context.projectDirectoryHandle=null;fail?reject(new Error('Read failed')):resolve();};});}}};
   const io={json:async(_,name,fallback)=>structuredClone(data[name]||fallback),writeJSON:async(_,name,value)=>{data[name]=structuredClone(value);},permission:async()=>{},readText:async()=>({text:'original'}),lock:async(_,action)=>action(),record:async(key,value)=>{if(value!==undefined)records.set(key,value);return records.get(key);}};
   const root={LmLocalFiles:io,requestAnimationFrame:fn=>setImmediate(fn),sessionStorage:{setItem(){}}};

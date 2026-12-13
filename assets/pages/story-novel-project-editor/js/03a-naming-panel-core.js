@@ -37,10 +37,11 @@ function addNamingSimilarName() {
     input?.focus();
     return;
   }
-  const candidateKey = candidate.toLocaleLowerCase();
+  const identity = namingAliasIdentity;
+  const candidateKey = identity(candidate);
   if (
-    candidateKey === primaryName.toLocaleLowerCase() ||
-    activeNamingSimilarNames.some(name => name.toLocaleLowerCase() === candidateKey)
+    candidateKey === identity(primaryName) ||
+    activeNamingSimilarNames.some(name => identity(name) === candidateKey)
   ) {
     if (input) input.value = '';
     input?.focus();

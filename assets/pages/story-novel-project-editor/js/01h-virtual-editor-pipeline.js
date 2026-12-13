@@ -1,4 +1,6 @@
 function renderVirtualEditorTextValue(editor, value) {
+  window.LmLocalMarkdown?.beforeRender();
+  window.LmLocalMarkdown?.schedule();
   const canEdit = typeof canEditActiveDocument !== 'function' || canEditActiveDocument();
   setEditorRenderMode(editor, canEdit ? 'plain' : 'review');
   editor.classList.toggle('is-virtual-review-text', !canEdit);
@@ -250,6 +252,7 @@ function initRestrictedInputFloatingPanelObserver() {
 }
 
 function shouldVirtualizeEditorDocument(documentItem) {
+  if(window.LmLocalMarkdown?.isDocument(documentItem))return false;
   const hasRichFormatting = typeof editorContentHasRichFormatting === 'function' &&
     editorContentHasRichFormatting(documentItem?.content || documentItem?.richContentHTML || '');
   return Boolean(documentItem && !hasRichFormatting && isLargeVirtualEditorDocument(documentItem));
@@ -695,10 +698,13 @@ function temporarilyMaterializeVirtualEditor(reason = 'scroll') {
   }
 
   if (virtualEditorPendingPatchBatch) flushVirtualEditorPatchBatch();
+  const documentSequence = editorDocumentLoadSequence;
+  const isCurrentDocument = () => activeVirtualEditorDocument === state &&
+    documentSequence === editorDocumentLoadSequence;
   state.temporaryMaterializationPromise = Promise.resolve(activeEditorHTMLBridgePromise)
-    .then(() => materializeActiveVirtualEditorDocument({ fullAnalysis: false }))
+    .then(() => isCurrentDocument() && materializeActiveVirtualEditorDocument({ fullAnalysis: false }))
     .then(() => {
-      if (activeVirtualEditorDocument?.key !== state.key) return false;
+      if (!isCurrentDocument()) return false;
       if (reason === 'find' && !isFindOpen) return false;
       return applyTemporaryVirtualEditorFullDOM(state, editor, reason);
     })
@@ -707,7 +713,7 @@ function temporarilyMaterializeVirtualEditor(reason = 'scroll') {
       return false;
     })
     .finally(() => {
-      if (activeVirtualEditorDocument?.key === state.key) state.temporaryMaterializationPromise = null;
+      state.temporaryMaterializationPromise = null;
     });
   return state.temporaryMaterializationPromise;
 }
@@ -821,6 +827,7 @@ function suspendVirtualEditorForFullDOM() {
 
 function captureHiddenSwitchedDocumentSnapshot() {
   const editor = document.getElementById('editor');
+  const markdownSource=window.LmLocalMarkdown?.captureSource();
   const virtualState = activeVirtualEditorDocument;
   if (virtualState && virtualEditorPendingPatchBatch) flushVirtualEditorPatchBatch();
   if (virtualState) virtualState.retainedForSnapshot = true;
@@ -841,8 +848,9 @@ function captureHiddenSwitchedDocumentSnapshot() {
     virtualDocumentKey: virtualState?.key || '',
     wasChapterEditUnlocked: isChapterEditUnlocked,
     plainTextMode: virtualHTML ? false : Boolean(editor && isEditorPlainTextMode(editor)),
-    rawText: virtualHTML ? '' : editor?.textContent || '',
-    rawHTML: virtualHTML || editor?.innerHTML || '',
+    markdownSource,
+    rawText: virtualHTML ? '' : markdownSource!==undefined?markdownSource:editor?.textContent || '',
+    rawHTML: virtualHTML || (markdownSource!==undefined?window.LmLocalMarkdown.sourceHTML(markdownSource):editor?.innerHTML || ''),
     capturedAt: Date.now()
   };
   switchedDocumentSnapshots.set(snapshotId, snapshot);
@@ -897,8 +905,8 @@ async function commitHiddenSwitchedSnapshotToMemory(snapshot) {
     snapshot.text = editorHTMLToText(snapshot.html);
     processed = fallbackEditorWorkerAnalysis({ html: snapshot.html });
   }
-  snapshot.html = processed.normalizedHTML;
-  snapshot.text = processed.text;
+  snapshot.html = snapshot.markdownSource!==undefined?window.LmLocalMarkdown.sourceHTML(snapshot.markdownSource):processed.normalizedHTML;
+  snapshot.text = snapshot.markdownSource!==undefined?snapshot.markdownSource:processed.text;
   snapshot.stats = processed.stats;
   snapshot.nameMatches = processed.nameMatches;
 
@@ -1016,6 +1024,9 @@ function stageEditorHTMLForMemoryCommit() {
   const documentSequence = editorDocumentLoadSequence;
   const immediateEditor = document.getElementById('editor');
   const immediateVirtualState = activeVirtualEditorDocument;
+  // Capture source synchronously: the two paint callbacks below may run after
+  // Preview has replaced the editor DOM with print pages.
+  const markdownSource=window.LmLocalMarkdown?.captureSource();
 
   if (immediateEditor && immediateVirtualState) {
     setSaveButtonSaved(false);
@@ -1036,8 +1047,8 @@ function stageEditorHTMLForMemoryCommit() {
 
       const payload = {
         plainTextMode: isEditorPlainTextMode(editor),
-        rawText: editor.textContent || '',
-        rawHTML: editor.innerHTML || '',
+        rawText: markdownSource!==undefined?markdownSource:editor.textContent || '',
+        rawHTML: markdownSource!==undefined?window.LmLocalMarkdown.sourceHTML(markdownSource):editor.innerHTML || '',
         inputSequence,
         capturedAt: Date.now()
       };
@@ -1094,7 +1105,7 @@ function stageEditorHTMLForMemoryCommit() {
             scheduleVirtualEditorIdleStages();
             return result;
           }
-          activeEditorHTMLBuffer = String(result.html || '');
+          activeEditorHTMLBuffer = markdownSource!==undefined?window.LmLocalMarkdown.sourceHTML(markdownSource):String(result.html || '');
           activeEditorHTMLBufferVersion += 1;
           completedEditorInputBridgeSequence = inputSequence;
           const version = activeEditorHTMLBufferVersion;

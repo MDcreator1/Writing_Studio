@@ -70,12 +70,16 @@
     }
     return result;
   }
-  async function capture(context,{remote=true,baseline,textCache,onProgress=()=>{}}={}){
+  async function capture(context,{remote=true,baseline,textCache,verifyText=true,onProgress=()=>{}}={}){
     const {folder,connection}=context;
     const link=clone(await context.readLink());
     if(!link||link.initializing)throw new Error('Finish linking this project before reviewing changes.');
-    const local=await context.inventory({textCache,onProgress:message=>onProgress(message)});
+    const local=await context.inventory({textCache,verifyText,onProgress:message=>onProgress(message)});
     const cloud=remote?await connection.adapter.manifest(link.projectId):null;
+    if(cloud&&(cloud.project?.id!==link.projectId||!Array.isArray(cloud.documents)||
+      cloud.documents.some(d=>!d.id||d.project_id&&d.project_id!==link.projectId)||
+      new Set(cloud.documents.map(d=>d.id)).size!==cloud.documents.length))
+      throw Error('Cloud project or document identity mismatch. Open My Library > Health Check.');
     const entities={},cloudEntities={},localDocuments=new Map(),bodies=new Map();
     const remoteDocuments=new Map((cloud?.documents||[]).map(item=>[item.id,item]));
     const parts=[],partIds=new Set(),localPartTitles=new Set((local.manifest.parts||[]).map(part=>part.title));
@@ -92,11 +96,22 @@
       record(cloudEntities,'project','project','documents','Project information',info(cloud.project));
       for(const [index,part]of cloud.parts.filter(item=>!item.deleted).entries())record(cloudEntities,'part:'+part.id,'part','documents',part.title,{title:part.title,synopsis:part.synopsis||'',orderKey:(index+1)*1024},{id:part.id});
     }
-    const used=new Set(),kindCounts=new Map();
+    const used=new Set(),kindCounts=new Map(),byPath=new Map(),byLegacy=new Map(),localIds=new Map();
+    for(const row of local.documents)if(row.legacyId)localIds.set(row.legacyId,(localIds.get(row.legacyId)||0)+1);
+    for(const [id,row] of Object.entries(link.documents||{})){
+      if(!row.path||byPath.has(row.path))throw Error('Duplicate linked document identity: '+row.path);
+      byPath.set(row.path,id);
+      if(row.legacyId){
+        if(!byLegacy.has(row.legacyId))byLegacy.set(row.legacyId,[]);
+        byLegacy.get(row.legacyId).push(id);
+      }
+    }
     for(const [index,document]of local.documents.entries()){
-      const candidates=Object.entries(link.documents||{}).filter(([,entry])=>entry.path===document.path||document.legacyId&&entry.legacyId===document.legacyId&&local.documents.filter(item=>item.legacyId===document.legacyId).length===1);
-      if(candidates.length>1)throw new Error('Duplicate linked document identity: '+document.title);
-      const id=candidates[0]?.[0]||await uuid(link.projectId+':document:'+document.legacyId+':'+document.path);
+      const pathId=byPath.get(document.path);
+      const legacyIds=localIds.get(document.legacyId)===1?byLegacy.get(document.legacyId)||[]:[];
+      if(legacyIds.length>1||pathId&&legacyIds.length&&!legacyIds.includes(pathId))
+        throw new Error('Duplicate linked document identity: '+document.title+' ('+document.path+'). Check the link before syncing.');
+      const id=pathId||legacyIds[0]||await uuid(link.projectId+':document:'+document.legacyId+':'+document.path);
       if(used.has(id))throw new Error('Duplicate linked document identity: '+document.title);used.add(id);
       localDocuments.set(id,document);
       link.documents[id]={...link.documents[id],path:document.path,legacyId:document.legacyId,kind:document.kind};
@@ -137,20 +152,30 @@
         return part||(a.settings?.documentOrder||0)-(b.settings?.documentOrder||0)||a.id.localeCompare(b.id);
       });
       const ranks=new Map();
-      let completed=0;
+      let completed=0,next=0;
+      const reads=await Promise.allSettled(Array.from({length:Math.min(4,documents.length)},async()=>{
+        while(next<documents.length){
+          const document=documents[next++],cached=baseline?.cache?.[document.id];
+          const body=cached?.revision===document.revision?clone(cached.body):await connection.adapter.readDocument(document.id,{revision:document.revision,scan:true});
+          if(body.revision!==document.revision)throw new Error('Cloud document changed during comparison. Reopen the project and try again.');
+          bodies.set(document.id,body);
+          onProgress(`Checking cloud documents ${++completed} / ${documents.length}`);
+        }
+      }));
+      const failure=reads.find(result=>result.status==='rejected');
+      if(failure)throw failure.reason;
       for(const document of documents){
-        onProgress(`Checking cloud documents ${++completed} / ${documents.length}`);
-        const cached=baseline?.cache?.[document.id];
-        const body=cached?.revision===document.revision?clone(cached.body):await connection.adapter.readDocument(document.id,{revision:document.revision,scan:true});
-        bodies.set(document.id,body);
+        const body=bodies.get(document.id);
         const rank=(ranks.get(document.kind)||0)+1;ranks.set(document.kind,rank);
         record(cloudEntities,'document:'+document.id,'document','documents',document.title,{kind:document.kind,title:document.title,
           text:root.LmParagraphModel.toText(body.paragraphs),settings:normalizeSettings(document.settings),partId:document.part_id||null,orderKey:rank*1024},{id:document.id});
       }
       metadataEntities(cloudEntities,cloud.metadata);
     }
-    const fingerprint=await context.digest({manifest:local.manifest,documents:local.documents.map(item=>[item.path,item.original,item.text]),files,link:await context.readLink()});
-    return {entities,cloudEntities,link,local,cloud,localDocuments,remoteDocuments,bodies,files,fingerprint};
+    // Inventory hashes include text and document settings. Hash the small digest
+    // here instead of serializing every chapter body a second time.
+    const fingerprint=await context.digest({manifest:local.manifest,documents:local.documents.map(item=>[item.path,item.original,item.hash||item.text]),files,link:await context.readLink()});
+    return {entities,cloudEntities,link,local,cloud,localDocuments,remoteDocuments,bodies,files,fingerprint,textCache};
   }
   function validate(target,{clearLinks=false}={}){
     const documents=new Map(Object.values(target).filter(row=>row.type==='document').map(row=>[row.id,row]));
@@ -366,7 +391,7 @@
   }
   async function apply(context,state,review,answer){
     const target=validate(model().resolve(state.entities,state.cloudEntities,review,answer.choices),answer);
-    const current=await capture(context,{baseline:state.baseline});
+    const current=await capture(context,{baseline:state.baseline,textCache:state.textCache});
     if(current.fingerprint!==state.fingerprint||current.cloud.project.revision!==state.cloud.project.revision)throw new Error('Local or cloud data changed during review. Close this panel and review the latest changes.');
     const journal=await prepare(context,state,target);
     if(journal.batch){
@@ -378,7 +403,7 @@
       for(const path of Object.keys(journal.writes))if(!path.startsWith('.lekhak-sync/')){delete journal.writes[path];delete journal.before[path];}
       journal.baselineLocal=state.entities;
     }
-    const checked=await capture(context,{baseline:state.baseline});
+    const checked=await capture(context,{baseline:state.baseline,textCache:state.textCache});
     if(checked.fingerprint!==state.fingerprint||checked.cloud.project.revision!==state.cloud.project.revision)throw new Error('Data changed while preparing the review. Review the latest changes before applying.');
     await root.LmDatabasePanel?.assertProjectFolderLinked?.(context.connection,state.link.projectId);
     const archive='.lekhak-sync/review-backups/'+journal.operationId+'.json';
@@ -448,11 +473,13 @@
       onProgress('Comparing local and cloud changes…');
       let baseline=await optional(context.folder,baselinePath,null);
       let cached=backgroundCaches.get(context.handle);
-      if(!cached||interactive||Date.now()-cached.started>60000){
+      const strict=interactive||!cached||Date.now()-cached.started>60000;
+      if(!cached){
         cached={started:Date.now(),texts:new Map()};
         backgroundCaches.set(context.handle,cached);
       }
-      const state=await capture(context,{baseline,textCache:interactive?undefined:cached.texts,onProgress:message=>{onProgress(message);progress?.update(message);}});
+      const state=await capture(context,{baseline,textCache:cached.texts,verifyText:strict,onProgress:message=>{onProgress(message);progress?.update(message);}});
+      if(strict)cached.started=Date.now();
       if(!baseline)baseline=await legacyBaseline(context,state);
       state.baseline={...baseline,cache:Object.fromEntries([...state.bodies].map(([id,body])=>[id,{revision:state.remoteDocuments.get(id).revision,body}]))};
       const review=model().plan(state.entities,state.cloudEntities,baseline);
@@ -517,9 +544,11 @@
       let connection=options.connection;
       try{
         connection=connection||(typeof root.projectLibraryConnection==='function'?await root.projectLibraryConnection():null);
-        if(!connection||JSON.stringify([connection.profile.instanceId,connection.profile.userId])!==JSON.stringify(link.account)){
-          const profile=root.LmDatabaseProfiles.list().find(item=>JSON.stringify([item.instanceId,item.userId])===JSON.stringify(link.account));
-          connection=profile?await root.LmDatabaseProfiles.resume(profile.id):null;
+        if(connection&&JSON.stringify([connection.profile.instanceId,connection.profile.userId])!==JSON.stringify(link.account)){
+          // A local copy belonging to another account must never resume that account.
+          offline.add(handle);
+          if(activeLease){await activeLease.lease.release();activeLease=null;}
+          return;
         }
       }catch{/* The offline decision remains explicit. */}
       if(!connection||root.navigator.onLine===false){
@@ -567,5 +596,5 @@
       mode:'hybrid',folderHandle:handle,projectId:activeLease.projectId,remoteProjectId:activeLease.projectId,
       profileId:activeLease.connection.profile.id,accountId:activeLease.connection.profile.userId
     }:null,
-    connectionFor:handle=>activeLease?.handle===handle?activeLease.connection:null,synchronize,beforeOpen,capture,prepare,apply,recover,validate,metadataRows,normalizeSettings,releaseActive,abortOpen,seed});
+    isOffline:handle=>offline.has(handle),connectionFor:handle=>activeLease?.handle===handle?activeLease.connection:null,synchronize,beforeOpen,capture,prepare,apply,recover,validate,metadataRows,normalizeSettings,releaseActive,abortOpen,seed});
 })(typeof window==='undefined'?globalThis:window);

@@ -14,7 +14,9 @@ function decodeEntities(value) {
     const numeric = lowered.startsWith('#x')
       ? Number.parseInt(lowered.slice(2), 16)
       : lowered.startsWith('#') ? Number.parseInt(lowered.slice(1), 10) : NaN;
-    return Number.isFinite(numeric) ? String.fromCodePoint(numeric) : match;
+    if (!lowered.startsWith('#')) return match;
+    return numeric > 0 && numeric <= 0x10FFFF && !(numeric >= 0xD800 && numeric <= 0xDFFF)
+      ? String.fromCodePoint(numeric) : '\uFFFD';
   });
 }
 

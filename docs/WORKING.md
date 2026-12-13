@@ -8,7 +8,7 @@
 
 - Current Chrome या Microsoft Edge
 - Local HTTP server
-- Node.js केवल tests और syntax checks के लिए
+- Node.js 22 या नया, tests और वैकल्पिक storage API के लिए
 - Workspace के रूप में user-selected writable folder
 
 ### Start
@@ -243,13 +243,13 @@ News Desk का primary state `NewsDesk_Articles.json` है। इसका c
 
 ## 14. Tests
 
-पुरानी focused suites हटाई गई हैं। बचा हुआ merge safety test:
+Frontend focused suites repository root से चलाएँ:
 
 ```powershell
-node tests/draft-merge-safety.test.js
+node --test tests/*.test.js
 ```
 
-यह Merge/Copy & Merge में active draft save, chapter edit draft save, failed flush/write, project switch, rollback और rendering failure के 24 scenarios जाँचता है। दूसरे workflows की जाँच नीचे दी manual regression checklist से करें।
+Embedded backend checks के लिए `npm --prefix server test` चलाएँ। Browser fixtures और live PostgreSQL verification की अलग commands [बैच 17](refinement/BATCH_17_REVIEW_HI.md) में हैं। वास्तविक browser workflows के लिए manual regression checklist भी उपयोग करें।
 
 सभी JavaScript syntax:
 

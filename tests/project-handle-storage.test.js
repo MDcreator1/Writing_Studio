@@ -52,3 +52,39 @@ test('a synchronous handle clone failure closes the database and leaves the orig
   await assert.rejects(ctx.saveStoredDirectoryHandle({}),value=>value===error);
   assert.equal(closed,1);
 });
+
+test('aborted and stalled handle deletion settle without affecting another handle', async () => {
+  const remove = source.slice(source.indexOf('async function deleteStoredDirectoryHandle'),source.indexOf('async function readProjectHandle'));
+  for (const event of ['abort','timeout']) {
+    let closed = 0, aborted = 0, expire;
+    const keys = [];
+    const transaction = { objectStore: () => ({ delete: key => keys.push(key) }),
+      abort() { aborted++; this.onabort(); } };
+    const ctx = vm.createContext({ openProjectDB: async () => ({ transaction: () => transaction, close() { closed++; } }),
+      PROJECT_DB_STORE:'handles', PROJECT_HANDLE_KEY:'active', setTimeout: callback => { expire = callback; }, clearTimeout() {} });
+    vm.runInContext(remove, ctx);
+    const pending = ctx.deleteStoredDirectoryHandle('target');
+    await new Promise(resolve => setImmediate(resolve));
+    if (event === 'abort') transaction.onabort();
+    else expire();
+    await assert.rejects(pending, event === 'abort' ? /was aborted/ : /timed out/);
+    transaction.oncomplete();
+    assert.deepEqual(keys,['target']);
+    assert.equal(closed,1);
+    assert.equal(aborted,event === 'timeout' ? 1 : 0);
+  }
+});
+
+test('restore checks folder permission silently and only prompts on user action', async () => {
+  const permission = source.slice(source.indexOf('async function verifyProjectPermission'), source.indexOf('function splitProjectPath'));
+  const ctx = vm.createContext({ boundedProjectFolderRead: action => action() });
+  vm.runInContext(permission,ctx);
+  let prompts=0;
+  const handle={ queryPermission:async()=> 'denied', requestPermission:async()=>{prompts++;return 'granted';} };
+  assert.equal(await ctx.verifyProjectPermission(handle),false);
+  assert.equal(prompts,0);
+  assert.equal(await ctx.verifyProjectPermission(handle,true),true);
+  ctx.boundedProjectFolderRead=async()=>{throw Error('Folder is not responding');};
+  await assert.rejects(ctx.verifyProjectPermission(handle,true),/not responding/);
+  assert.equal(prompts,1);
+});

@@ -584,6 +584,20 @@ function projectDetailsCountDocumentTerm(documentItem = {}, termValue = '') {
   return projectDetailsCountTerm(documentItem.text, termValue, projectDetailsDocumentFindMode(documentItem));
 }
 
+const projectDetailsDocumentNameCounts = new WeakMap();
+
+function projectDetailsCountDocumentName(documentItem, entry) {
+  const matcher = window.LmNamingMatcher.create(entry, 1);
+  const text = documentItem.text;
+  let cached = projectDetailsDocumentNameCounts.get(documentItem);
+  if (!cached || cached.text !== text) {
+    cached = { text, prepared: window.LmNamingMatcher.prepareText(text), counts: new WeakMap() };
+    projectDetailsDocumentNameCounts.set(documentItem, cached);
+  }
+  if (!cached.counts.has(matcher)) cached.counts.set(matcher, matcher.count(cached.prepared));
+  return cached.counts.get(matcher);
+}
+
 function projectDetailsTermRanges(textValue = '', termValue = '', mode = 'deep') {
   const term = String(termValue || '').trim();
   if (!term) return [];
@@ -620,9 +634,11 @@ function projectDetailsTermRanges(textValue = '', termValue = '', mode = 'deep')
   return ranges;
 }
 
-function projectDetailsPreviewMentionHtml(textValue = '', termValue = '', mode = 'deep') {
+function projectDetailsPreviewMentionHtml(textValue = '', termValue = '', mode = 'deep', namingEntry = null) {
   const text = String(textValue || '');
-  const ranges = projectDetailsTermRanges(text, termValue, mode);
+  const ranges = namingEntry
+    ? window.LmNamingMatcher.create(namingEntry, 1).ranges(text)
+    : projectDetailsTermRanges(text, termValue, mode);
   if (!ranges.length) return projectDetailsEscapeHtml(text);
 
   let html = '';
@@ -944,7 +960,7 @@ function projectDetailsNameInfoRecord(entry = {}, documentItem = {}, categoryByI
   );
   const mentionCount = Number.isFinite(options.mentionCount)
     ? options.mentionCount
-    : projectDetailsCountDocumentTerm(documentItem, entry.name);
+    : projectDetailsCountDocumentName(documentItem, entry);
 
   return `
     <article class="project-details-detail-record ${options.isDetected ? 'is-detected' : 'is-attached'}">
@@ -986,7 +1002,7 @@ function projectDetailsDetectedNameItems(entries = [], documentItem = {}) {
     .map((entry, index) => ({
       entry,
       key: projectDetailsDetailKey('detected-name', entry, index),
-      mentionCount: projectDetailsCountDocumentTerm(documentItem, entry.name)
+      mentionCount: projectDetailsCountDocumentName(documentItem, entry)
     }))
     .sort((left, right) =>
       right.mentionCount - left.mentionCount ||
@@ -1020,7 +1036,7 @@ function projectDetailsDocumentStats(documentItem = {}) {
   const attachedNames = entries.filter(entry => projectDetailsNameDocumentMatches(entry, documentItem));
   const detectedNames = entries.filter(entry =>
     !projectDetailsNameDocumentMatches(entry, documentItem) &&
-    projectDetailsCountDocumentTerm(documentItem, entry.name) > 0
+    projectDetailsCountDocumentName(documentItem, entry) > 0
   );
   const attachedFacts = facts.filter(fact => projectDetailsFactDocumentMatches(fact, documentItem));
   const detectedFacts = facts.filter(fact =>

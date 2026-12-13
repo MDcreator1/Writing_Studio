@@ -3,7 +3,8 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
 const source=fs.readFileSync(require.resolve('../assets/shared/js/06c-workspace-library-settings.js'),'utf8');
-const code=source.slice(source.indexOf('function accountRecentKey('),source.indexOf('async function openSyncedDatabaseSetup('));
+const code=source.slice(source.indexOf('function accountRecentKey('),source.indexOf('async function openSyncedDatabaseSetup('))+
+  source.slice(source.indexOf('function accountHandleKey('),source.indexOf('async function readBrowserProjectHistoryEntries('));
 
 function fixture(){
   const values=new Map();let calls=0;
@@ -24,6 +25,23 @@ test('recent projects belong to an account and server, independent of connection
   assert.equal(f.scope.readAccountRecentProjects({profile:{...f.account.profile,instanceId:'another'}}).length,0);
   assert.equal(f.scope.readAccountRecentProjects({profile:{...f.account.profile,id:'reconnected'}}).length,1);
   assert.equal(f.scope.readAccountRecentProjects(null).length,0);
+});
+
+test('corrupt pending Recent data is preserved and valid rows still sync',async()=>{
+  const f=fixture(), key=f.scope.accountRecentKey(f.account);
+  const calls=[];
+  f.account.adapter={request:async (path,options)=>{if(options)calls.push(options.body);return {projects:[]};}};
+  const valid={id:'keep',lastOpenedAt:'2026-12-11T00:00:00.000Z'};
+  const raw=JSON.stringify([null,{id:'bad'},valid]);
+  f.values.set(key+':pending',raw);
+  await f.scope.synchronizeAccountRecentProjects(f.account);
+  assert.equal(f.values.get(key+':pending:recovery'),raw);
+  assert.deepEqual(calls.map(row=>row.id),['keep']);
+  assert.deepEqual(JSON.parse(f.values.get(key+':pending')),[]);
+  f.values.delete(key+':pending:recovery');
+  f.values.set(key+':pending','{');
+  await f.scope.synchronizeAccountRecentProjects(f.account);
+  assert.equal(f.values.get(key+':pending:recovery'),'{');
 });
 
 test('history keeps seven most recently opened projects and combines linked cloud and folder identities',()=>{
@@ -69,11 +87,14 @@ test('account folder lookup reuses native directory identity and never matches a
   f.scope.projectHistoryHandleKey=id=>'handle:'+id;f.scope.readStoredDirectoryHandle=async key=>handles.get(key);f.scope.boundedProjectFolderRead=action=>action();
   f.scope.rememberAccountRecentProject(f.account,{id:'one',source:'local',folderName:'Same title'});
   f.scope.rememberAccountRecentProject(f.account,{id:'two',source:'local',folderName:'Same title'});
-  handles.set('handle:one',{identity:'selected'});handles.set('handle:two',{identity:'other'});
+  const key=id=>f.scope.accountHandleKey(f.account,id);
+  handles.set(key('one'),{identity:'selected'});handles.set(key('two'),{identity:'other'});
+  f.scope.rememberAccountRecentProject(f.other,{id:'one',source:'local',folderName:'Same title'});
+  handles.set(f.scope.accountHandleKey(f.other,'one'),{identity:'other'});
   const rows=await f.scope.findAccountRecentFolders(f.account,folder);
   assert.equal(rows.length,1);assert.equal(rows[0].id,'one');
   assert.equal((await f.scope.findAccountRecentFolders(f.other,folder)).length,0);
-  handles.set('handle:two',{identity:'selected'});
+  handles.set(key('two'),{identity:'selected'});
   assert.equal((await f.scope.findAccountRecentFolders(f.account,folder)).length,2);
 });
 

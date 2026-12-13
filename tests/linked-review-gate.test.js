@@ -13,6 +13,15 @@ test('cancelling cloud-linked offline fallback prevents the editor from loading'
  const g=gate(false);await assert.rejects(g.api.beforeOpen(g.handle),/cancelled/);assert.equal(g.prompts(),1);
 });
 
+test('a different signed-in account cannot resume the owner of an existing link',async()=>{
+ const g=gate(false);
+ let resumed=false;
+ g.context.LmDatabaseProfiles.list=()=>{resumed=true;return [];};
+ await g.api.beforeOpen(g.handle,{connection:{profile:{instanceId:'server',userId:'another'}}});
+ assert.equal(g.api.isOffline(g.handle),true);
+ assert.equal(resumed,false);
+ assert.equal(g.prompts(),0);
+});
 test('explicit local session skips stale cloud links, account resumption and offline prompts',async()=>{
  const g=gate(false);
  g.context.isLocalOnlyProjectSession=()=>true;

@@ -187,6 +187,9 @@
 .project-tab-frame[hidden] {
   display: none;
 }
+.project-tab-frame.project-tab-prompt-frame { background:transparent; }
+html:has(body.project-tab-prompt-only),body.project-tab-prompt-only { background:transparent !important; }
+body.project-tab-prompt-only > :not(dialog) { visibility:hidden !important; }
 
 #myFolderLibrary.project-tab-picker {
   position: fixed;

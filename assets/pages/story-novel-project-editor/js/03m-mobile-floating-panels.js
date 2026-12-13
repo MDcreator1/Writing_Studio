@@ -21,6 +21,8 @@
     const found = [...(root.querySelectorAll?.(selector) || [])];
     if (root.matches?.(selector)) found.push(root);
     for (const panel of found) {
+      // Native progress dialogs center themselves in the viewport's top layer.
+      if (panel.matches?.('dialog.advanced-operation-progress')) continue;
       if (panels.has(panel)) continue;
       panels.add(panel);
       panel.classList.add('lm-mobile-overlay');

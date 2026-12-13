@@ -8,6 +8,9 @@
       request.onupgradeneeded=()=>request.result.createObjectStore('projects');
       request.onsuccess=()=>resolve(request.result);
       request.onerror=()=>reject(request.error);
+    }).catch(error => {
+      database = undefined;
+      throw error;
     });
     return database;
   }
@@ -31,7 +34,7 @@
       else if(handle)records=JSON.parse(await readFileText(await getProjectFileHandle(file)))||{};
     }catch(error){if(error.name!=='NotFoundError')console.warn('Naming memory read skipped:',error);}
     if(!records||typeof records!=='object'||Array.isArray(records))records={};
-    const signature=JSON.stringify(entries.map(entry=>[entry.id,root.LmNamingMatcher.names(entry)]));
+    const signature=JSON.stringify([2,entries.map(entry=>[entry.id,root.LmNamingMatcher.names(entry)])]);
     return {
       counts(documentKey,contentHash,text){
         const previous=records[documentKey];

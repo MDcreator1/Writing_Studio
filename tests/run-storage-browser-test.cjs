@@ -56,13 +56,20 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     await send('Runtime.enable');
     await send('Emulation.setDeviceMetricsOverride',{width:process.argv.includes('--mobile')?390:1280,height:900,deviceScaleFactor:1,mobile:process.argv.includes('--mobile')});
     const query=new URLSearchParams();if(process.argv.includes('--legacy'))query.set('legacy','1');if(apiPort)query.set(process.argv.includes('--stability')?'stabilityPort':'apiPort',String(apiPort));
+    if(process.argv.includes('--preview-smoke'))query.set('previewSmoke','1');
     await send('Page.navigate', { url: origin+'/tmp/storage-browser-test.html?' + query });
-    let result = '';
+    let result = '',lastStage;
     for (let i = 0; i < 600; i++) {
       await sleep(200);
-      const response = await send('Runtime.evaluate', { expression: '({text:document.getElementById("result")?.textContent,keyboard:Boolean(window.__databaseKeyboardSaveRequested),screenshot:window.__databaseScreenshotRequested})', returnByValue: true });
+      const response = await send('Runtime.evaluate', { expression: '({text:document.getElementById("result")?.textContent,stage:window.__testStage,previewClick:window.__previewClickRequested,keyboard:Boolean(window.__databaseKeyboardSaveRequested),screenshot:window.__databaseScreenshotRequested})', returnByValue: true });
       const observed=response.result.value || {};
+      if(process.argv.includes('--progress')&&observed.stage!==lastStage){lastStage=observed.stage;console.log('STAGE '+lastStage);}
       result=observed.text || '';
+      if(observed.previewClick){
+        const {x,y}=observed.previewClick;
+        for(const type of ['mousePressed','mouseReleased'])await send('Input.dispatchMouseEvent',{type,x,y,button:'left',clickCount:1});
+        await send('Runtime.evaluate',{expression:'window.__previewClickRequested=null'});
+      }
       if(observed.screenshot==='database-editor'){
         const screenshot=await send('Page.captureScreenshot',{format:'png'});
         fs.writeFileSync(path.join(__dirname,'../tmp/database-editor.png'),Buffer.from(screenshot.data,'base64'));

@@ -1,0 +1,241 @@
+{
+  "generatedAt": "2026-12-10T11:13:32.139Z",
+  "isolation": "Read-only source inventory and VM fake localStorage; no app data changes",
+  "css": [
+    {
+      "path": "assets/pages/ai-agents/css/ai-agents.css",
+      "sha256": "0c0a52c8e4b0a7a9128a3044a9c80df63f34603a2f6e9196b1d4889c86f13b12",
+      "important": 0,
+      "media": 1,
+      "hasReducedMotion": false,
+      "outlineRemoval": 1
+    },
+    {
+      "path": "assets/pages/home/css/00-home-page.css",
+      "sha256": "5d66053215ffcd9369876af1c454d9c37667260ab38685315148f716f3ce58f4",
+      "important": 1,
+      "media": 2,
+      "hasReducedMotion": false,
+      "outlineRemoval": 0
+    },
+    {
+      "path": "assets/pages/home/css/01-home-responsive.css",
+      "sha256": "2e439235214a2701f80d8d3ad469fddcb2b49b5eae018ae4122e8d5c995a25c1",
+      "important": 2,
+      "media": 5,
+      "hasReducedMotion": false,
+      "outlineRemoval": 0
+    },
+    {
+      "path": "assets/pages/news-article-editor/css/00-news-editor.css",
+      "sha256": "2c1936d07f0cb0a0e17a70667884d59f3c820e12f8f4f38e03aa07580063624f",
+      "important": 3,
+      "media": 2,
+      "hasReducedMotion": false,
+      "outlineRemoval": 7
+    },
+    {
+      "path": "assets/pages/project-details/css/00-project-details.css",
+      "sha256": "54af11cb42e2fdd9b8ffc6ae9ae9d888c320bfd4aff1e9e56aa9bed99002d9a5",
+      "important": 10,
+      "media": 2,
+      "hasReducedMotion": false,
+      "outlineRemoval": 18
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/00-editor-layout.css",
+      "sha256": "c67998a5116caf590589cab00e2db665ffc27e1c3be93d0032b5169971193988",
+      "important": 20,
+      "media": 3,
+      "hasReducedMotion": true,
+      "outlineRemoval": 7
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/01-floating-tools.css",
+      "sha256": "f2a336c72915f44762b6866865d4ab101937fdca335ac549156333977ca13733",
+      "important": 7,
+      "media": 0,
+      "hasReducedMotion": false,
+      "outlineRemoval": 3
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/02-side-panels.css",
+      "sha256": "960d0202d7c83ebb94d74784ad6ddc91c5941ae303d552770d38f4a8c41053b2",
+      "important": 62,
+      "media": 4,
+      "hasReducedMotion": true,
+      "outlineRemoval": 8
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/03-focus-responsive.css",
+      "sha256": "e04458f32cc1e467bbd3bcbd08fc9779ed10f37f913b4a11e8336a5c25ef1bc7",
+      "important": 31,
+      "media": 9,
+      "hasReducedMotion": false,
+      "outlineRemoval": 0
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/04-advanced-draft-promote.css",
+      "sha256": "4dae2a2e874e74363dc2afd08381330d5d24831882b5ab9b7f4a9e58ca3c64db",
+      "important": 5,
+      "media": 5,
+      "hasReducedMotion": true,
+      "outlineRemoval": 8
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/05-text-import.css",
+      "sha256": "85011a57c83153bb2de9c6a0f2da52e7f0b033555e4d6c2f03cae43971bb0862",
+      "important": 0,
+      "media": 2,
+      "hasReducedMotion": false,
+      "outlineRemoval": 2
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/06-advanced-editor-settings.css",
+      "sha256": "be0e62febb15da566e203aef373a858f2367e875e9b9c274a80dee94a3796dbd",
+      "important": 15,
+      "media": 2,
+      "hasReducedMotion": false,
+      "outlineRemoval": 3
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/07-advanced-word-editing.css",
+      "sha256": "3362785b04a6c88c5ec89e14da4b25be75496c20c06854aa926bb790fec46109",
+      "important": 150,
+      "media": 3,
+      "hasReducedMotion": true,
+      "outlineRemoval": 6
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/08-mobile-floating-panels.css",
+      "sha256": "33e0a9d80e1d7540b4baafbcf1df5999cb370966220ed668809024ac4771cdbe",
+      "important": 8,
+      "media": 1,
+      "hasReducedMotion": false,
+      "outlineRemoval": 0
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/09-mobile-settings.css",
+      "sha256": "50bd1f6b638e8f51fb2026104d70394ecaec6077d89dd66c7e94d734b3975a18",
+      "important": 1,
+      "media": 1,
+      "hasReducedMotion": false,
+      "outlineRemoval": 0
+    },
+    {
+      "path": "assets/shared/css/00-base.css",
+      "sha256": "2037e22d203f175ecb3bb47246c655060ad0e06177f192495e668f686d4c7c56",
+      "important": 4,
+      "media": 0,
+      "hasReducedMotion": false,
+      "outlineRemoval": 1
+    },
+    {
+      "path": "assets/shared/css/01-find-modals.css",
+      "sha256": "4e92f9571e0e33eb834c86605ce824f2a984493c3dfebb588b4dc9da1a960d64",
+      "important": 14,
+      "media": 3,
+      "hasReducedMotion": true,
+      "outlineRemoval": 5
+    },
+    {
+      "path": "assets/shared/css/99-theme-overrides.css",
+      "sha256": "ed07010b18b57b5b797cf20ce0c5c4d92b6c530eadea2427d9438fb99c7ac0fd",
+      "important": 0,
+      "media": 0,
+      "hasReducedMotion": false,
+      "outlineRemoval": 0
+    },
+    {
+      "path": "assets/shared/css/cloud-login.css",
+      "sha256": "0034b76933cd489db99a0b49db68f13ea24f12eabc0db85cfa9a3a6e7019af3f",
+      "important": 1,
+      "media": 4,
+      "hasReducedMotion": true,
+      "outlineRemoval": 1
+    },
+    {
+      "path": "assets/shared/css/document-naming-opening.css",
+      "sha256": "4646537f7b391f42a596c6f21ccb61384c08598a7e0b90442dfbe4b63229a006",
+      "important": 0,
+      "media": 1,
+      "hasReducedMotion": true,
+      "outlineRemoval": 0
+    },
+    {
+      "path": "assets/shared/css/document-opening.css",
+      "sha256": "d68fe8a7ef6a9d516c7592a7426d54b4c22201eebdfde18e3162a2f564db5818",
+      "important": 0,
+      "media": 2,
+      "hasReducedMotion": true,
+      "outlineRemoval": 0
+    },
+    {
+      "path": "assets/shared/css/editor-startup-skeleton.css",
+      "sha256": "116272f92ae75e2d01c122ba982d2067056fcaf8d257a89073056afa586bf29d",
+      "important": 5,
+      "media": 2,
+      "hasReducedMotion": true,
+      "outlineRemoval": 0
+    },
+    {
+      "path": "assets/shared/css/linked-review.css",
+      "sha256": "6b191ab327a8045a1163310fc6e9efd2aa686124fc6d0009af701e8659df3982",
+      "important": 0,
+      "media": 1,
+      "hasReducedMotion": false,
+      "outlineRemoval": 0
+    },
+    {
+      "path": "assets/shared/css/local-file-project.css",
+      "sha256": "5120a4f5b6e8b4b77f303dc7b31ee32bc7f08e2570e53fdaf33f1e65ce9750f4",
+      "important": 5,
+      "media": 6,
+      "hasReducedMotion": true,
+      "outlineRemoval": 0
+    },
+    {
+      "path": "assets/shared/css/overflow-labels.css",
+      "sha256": "c25ca13d55545de8d242eb7cd78f51e4acc8dd29535329d91fe9916e0d3639d6",
+      "important": 1,
+      "media": 0,
+      "hasReducedMotion": false,
+      "outlineRemoval": 0
+    },
+    {
+      "path": "assets/shared/css/project-tabs.css",
+      "sha256": "5389bff52654cafc48f2c98378b84b7ee7bd98cb9fab3f7a94a1ace9e9d16978",
+      "important": 6,
+      "media": 3,
+      "hasReducedMotion": true,
+      "outlineRemoval": 0
+    }
+  ],
+  "baselineDiff": {
+    "changed": [],
+    "added": [],
+    "scope": "assets/tests/server src/tests/migrations; excludes root HTML and audit scripts"
+  },
+  "testKeywordReferences": {
+    "news": [
+      "tests/linked-project-navigation.test.js",
+      "tests/project-library.test.js",
+      "tests/project-session.test.js",
+      "tests/storage-integration.test.js",
+      "server/tests/storage-api.test.js"
+    ],
+    "theme": [],
+    "responsive": [
+      "tests/project-handle-storage.test.js",
+      "tests/project-startup-restore.test.js"
+    ],
+    "ai-agents": []
+  },
+  "probes": [
+    {
+      "name": "AI overview mixed storage scopes",
+      "title": "Project A",
+      "namingEntry": "B"
+    }
+  ]
+}

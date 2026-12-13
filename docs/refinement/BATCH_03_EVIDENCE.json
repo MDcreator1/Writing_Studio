@@ -1,0 +1,35 @@
+{
+  "generatedAt": "2026-12-10T10:46:01.854Z",
+  "isolation": "VM fixtures; no real folder, database, account or running app mutation",
+  "snapshot": [
+    {
+      "path": "assets/shared/js/06c-workspace-library-settings.js",
+      "sha256": "10c91827cce272634af59166afd712d964affee3d609671c3ce75523e04cdd23"
+    },
+    {
+      "path": "assets/shared/js/06w-project-tab-host.js",
+      "sha256": "c07d40870020c8155b7d726285731e4e90668725c90d1dd9f3fe4edb0bdac7e9"
+    },
+    {
+      "path": "assets/shared/js/06x-project-tabs.js",
+      "sha256": "0dca41e1c60b98568469ae6c9f1048249a87598cb0c06953e25ecfc8aa20c1bd"
+    },
+    {
+      "path": "assets/shared/js/06s-project-session.js",
+      "sha256": "53524258f52382544bb657710bb278941ac2e70f0b578424c480d52ed7f2d79f"
+    }
+  ],
+  "probes": [
+    {
+      "name": "borrow existing lease after heartbeat rejects",
+      "errorCode": "project_session_lost",
+      "originalListenerLostCalls": 0,
+      "retainedTimerCount": 1
+    },
+    {
+      "name": "register malformed persisted tabs",
+      "threw": true,
+      "message": "saved.tabs?.find is not a function"
+    }
+  ]
+}

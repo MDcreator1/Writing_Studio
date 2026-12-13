@@ -10,7 +10,7 @@ function namingPortableText(value = '', maximum = 200000) {
 }
 
 function namingPortableKey(value = '') {
-  return namingPortableText(value, 300).replace(/\s+/g, ' ').toLocaleLowerCase();
+  return namingAliasIdentity(namingPortableText(value, 300));
 }
 
 function namingPortableAliases(values, name = '') {

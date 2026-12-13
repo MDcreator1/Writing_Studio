@@ -28,6 +28,16 @@ test('concurrent opens share a lease and only the last release closes it',async(
   await a.release();assert.equal(s.calls.filter(row=>row.action==='release').length,0);
   await b.release();await b.release();assert.equal(s.calls.filter(row=>row.action==='release').length,1);assert.equal(s.timers.size,0);
 });
+test('borrowing a lost lease notifies the existing editor immediately and stops renewal', async () => {
+  const s = setup();
+  let notified = 0;
+  await s.api.acquire(s.connection,'project',{onLost:()=>{ notified++; }});
+  s.setLost();
+  await assert.rejects(s.api.acquire(s.connection,'project'), {code:'project_session_lost'});
+  assert.equal(notified,1);
+  assert.equal(s.timers.size,0);
+  assert.equal(s.dialogs(),1);
+});
 test('cancelling an occupied project never takes it over; explicit choice can take over',async()=>{
   const s=setup();s.setHolder('other');
   await assert.rejects(s.api.acquire(s.connection,'project',{interactive:true}),/192.0.2.7/);

@@ -956,7 +956,7 @@ let persistedEditorInputSequence = 0;
 const switchedDocumentSnapshots = new Map();
 let switchedDocumentSnapshotSequence = 0;
 const EDITOR_READING_WORDS_PER_MINUTE = lmEditorAdvancedNumber('readingWordsPerMinute', 200);
-const EDITOR_PROCESSING_WORKER_URL = `assets/pages/story-novel-project-editor/js/editor-processing-worker.js?v=20260813-preserve-empty-lines&readingWpm=${EDITOR_READING_WORDS_PER_MINUTE}`;
+const EDITOR_PROCESSING_WORKER_URL = `assets/pages/story-novel-project-editor/js/editor-processing-worker.js?v=20261212-entities&readingWpm=${EDITOR_READING_WORDS_PER_MINUTE}`;
 const EDITOR_HTML_BRIDGE_WORKER_URL = `assets/pages/story-novel-project-editor/js/editor-html-bridge-worker.js?v=20260813-preserve-empty-lines&readingWpm=${EDITOR_READING_WORDS_PER_MINUTE}&maxWindow=${lmEditorAdvancedNumber('workerWindowMaximum', 40)}`;
 let editorWorkerJobSequence = 0;
 
@@ -1261,10 +1261,12 @@ function expandVirtualEditorForSelection(snapshot = null) {
   if (!state || !editor) return Promise.resolve(false);
   if (state.temporarilyMaterialized) return Promise.resolve(true);
   if (virtualEditorSelectionExpansionPromise) return virtualEditorSelectionExpansionPromise;
+  const documentSequence = editorDocumentLoadSequence;
   const preserved = snapshot || captureVirtualEditorGlobalSelection(editor, state);
   isExpandingVirtualEditorSelection = true;
   virtualEditorSelectionExpansionPromise = Promise.resolve(temporarilyMaterializeVirtualEditor('selection'))
     .then(materialized => {
+      if (documentSequence !== editorDocumentLoadSequence || activeVirtualEditorDocument !== state) return false;
       if (materialized && preserved) restoreVirtualEditorGlobalSelection(editor, preserved);
       return materialized;
     })

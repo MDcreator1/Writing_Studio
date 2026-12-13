@@ -4,7 +4,7 @@
 
 ## 1. System summary
 
-लेखक मंच browser में चलने वाला local-first multi-page application है। Story/Novel data user के चुने local folder में JSON metadata और TXT document bodies के रूप में रहती है। Application में backend service, framework, bundler या ES-module graph नहीं है।
+लेखक मंच browser में चलने वाला local-first multi-page application है। Local Story/Novel projects user के चुने folder में JSON metadata और TXT document bodies रखते हैं। Browser UI classic scripts और workers उपयोग करती है। वैकल्पिक Database और Linked modes के लिए `server/` में Node ES modules और PostgreSQL storage API हैं। मौजूदा फ़ाइल भूमिकाएँ और coverage [PROJECT.md](../PROJECT.md) में दर्ज हैं।
 
 ```text
 User interface

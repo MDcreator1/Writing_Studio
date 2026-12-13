@@ -2,7 +2,8 @@
 
 (function initializeChapterSidebarDataModule() {
   async function loadProjectData() {
-    if (await window.LmInitialRendering?.loadLeftPanelData?.()) return true;
+    const files=window.LmLocalFileProject?.active();
+    if (!files&&await window.LmInitialRendering?.loadLeftPanelData?.()) return true;
     const sourceManifest = await readProjectManifest();
     if (!sourceManifest) return false;
 
@@ -15,7 +16,7 @@
       readDraftsDataFromProject(),
       readTrashDraftsDataFromProject()
     ]);
-    await window.LmInitialRendering?.syncLeftPanelData?.();
+    if(!files)await window.LmInitialRendering?.syncLeftPanelData?.();
     return true;
   }
 

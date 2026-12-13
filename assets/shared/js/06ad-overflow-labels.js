@@ -2,8 +2,12 @@
 (function(){
   const selector='.naming-chapter-empty.naming-existing-toggle-row > span, #chapter-panel .chap-title';
   const running=new Map();
+  const detachObserver = new MutationObserver(() => {
+    for (const label of running.keys()) if (!label.isConnected) stop(label);
+  });
   function stop(label){
     running.get(label)?.cancel();running.delete(label);label?.classList.remove('is-overflow-reading');
+    if (!running.size) detachObserver.disconnect();
   }
   function start(label){
     stop(label);
@@ -25,6 +29,7 @@
       {transform:`translateX(-${distance}px)`,offset:.85},
       {transform:`translateX(-${distance}px)`,offset:1}
     ],{duration:duration+1000,iterations:Infinity,direction:'alternate',easing:'linear'}));
+    if (running.size === 1) detachObserver.observe(document.body, { childList: true, subtree: true });
   }
   document.addEventListener('pointerover',event=>{
     const label=event.target.closest(selector);if(label&&!label.contains(event.relatedTarget))start(label);

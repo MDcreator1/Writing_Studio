@@ -226,9 +226,10 @@ function openProjectDetailsDocumentPreview(documentId = projectDetailsSelectedDo
   projectDetailsPreviewLastFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const documentText = projectDetailsDocumentText(documentItem);
   const mentionTerm = String(options.mentionTerm || '').trim();
+  const showMentions = Boolean(mentionTerm || options.namingEntry);
   const mentionMode = projectDetailsDocumentFindMode(documentItem);
-  if (mentionTerm) {
-    textContainer.innerHTML = projectDetailsPreviewMentionHtml(documentText, mentionTerm, mentionMode);
+  if (showMentions) {
+    textContainer.innerHTML = projectDetailsPreviewMentionHtml(documentText, mentionTerm, mentionMode, options.namingEntry);
   } else {
     textContainer.textContent = documentText;
     if (controls) controls.hidden = true;
@@ -240,7 +241,7 @@ function openProjectDetailsDocumentPreview(documentId = projectDetailsSelectedDo
   projectDetailsSyncCustomScrollThumbs(modal);
   requestAnimationFrame(() => {
     textContainer.focus?.({ preventScroll: true });
-    if (mentionTerm) projectDetailsSetPreviewMention(Number(options.mentionIndex || 0));
+    if (showMentions) projectDetailsSetPreviewMention(Number(options.mentionIndex || 0));
   });
 }
 
@@ -464,63 +465,14 @@ function projectDetailsDefinedInInfo(entry = {}, documents = []) {
   };
 }
 
-let projectDetailsMentionsCache = null;
-
-async function projectDetailsLoadMentionsCache() {
-  if (projectDetailsMentionsCache) return projectDetailsMentionsCache;
-  if (typeof readProjectDetailsCacheFile === 'function') {
-    projectDetailsMentionsCache = await readProjectDetailsCacheFile('total-mentions.json');
-  }
-  return projectDetailsMentionsCache;
-}
-
-async function projectDetailsSaveMentionsCache(mentionsMap = {}) {
-  const cacheData = {
-    updatedAt: new Date().toISOString(),
-    projectTitle: projectDetailsCurrentState?.manifest?.title || 'Untitled Story',
-    mentions: mentionsMap
-  };
-  projectDetailsMentionsCache = cacheData;
-  if (typeof writeProjectDetailsCacheFile === 'function') {
-    await writeProjectDetailsCacheFile('total-mentions.json', cacheData);
-  }
-}
-
 function projectDetailsNameViewModels(documents = []) {
   const categoryById = projectDetailsCategoryMap();
-  const cachedMentions = projectDetailsMentionsCache?.mentions || {};
-  let cacheDirty = false;
-  const newScanMentions = { ...cachedMentions };
-
-  const models = (namingData.entries || []).map(entry => {
-    const cachedEntry = cachedMentions[entry.id] || cachedMentions[entry.name];
-    let rows;
-    let totalMentions;
-
-    if (cachedEntry && Array.isArray(cachedEntry.rows) && typeof cachedEntry.totalMentions === 'number') {
-      rows = cachedEntry.rows.map(r => {
-        const docItem = documents.find(d => d.id === r.documentId || d.key === r.documentKey) ||
-          r.documentItem ||
-          { id: r.documentId || r.documentKey, title: r.title || 'Document', type: 'chapter' };
-        return { documentItem: docItem, count: Number(r.count) || 0 };
-      }).filter(r => r.count > 0);
-      totalMentions = cachedEntry.totalMentions;
-    } else {
-      rows = projectDetailsDocumentRowsForTerm(documents, entry.name);
-      totalMentions = rows.reduce((sum, row) => sum + row.count, 0);
-      newScanMentions[entry.id] = {
-        name: entry.name,
-        totalMentions,
-        rows: rows.map(r => ({
-          documentId: r.documentItem?.id || '',
-          documentKey: r.documentItem?.key || '',
-          title: r.documentItem?.title || '',
-          count: r.count
-        }))
-      };
-      cacheDirty = true;
-    }
-
+  return (namingData.entries || []).map(entry => {
+    const rows = documents.map(documentItem => ({
+      documentItem,
+      count: projectDetailsCountDocumentName(documentItem, entry)
+    })).filter(row => row.count > 0).sort((left, right) => right.count - left.count);
+    const totalMentions = rows.reduce((sum, row) => sum + row.count, 0);
     const definedIn = projectDetailsDefinedInInfo(entry, documents);
     return {
       entry,
@@ -534,11 +486,6 @@ function projectDetailsNameViewModels(documents = []) {
     };
   });
 
-  if (cacheDirty) {
-    projectDetailsSaveMentionsCache(newScanMentions).catch(e => console.warn('Cache save failed:', e));
-  }
-
-  return models;
 }
 
 function projectDetailsNameLatestTime(entry = {}) {
@@ -1082,7 +1029,7 @@ function openProjectDetailsNameAppearancePreview(documentId = '', entryId = '') 
   const entry = (namingData.entries || []).find(item => item.id === entryId);
   if (!entry) return;
   openProjectDetailsDocumentPreview(documentId, {
-    mentionTerm: entry.name,
+    namingEntry: entry,
     mentionIndex: 0
   });
 }

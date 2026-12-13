@@ -36,3 +36,53 @@ test('the final file has no remove action and cannot be removed',async()=>{
  assert.equal(f.nodes.some(node=>node.textContent==='Remove from History'),false);
  await f.api.removeReference(f.context.chapterDrafts[0]);assert.equal(f.context.chapterDrafts.length,1);assert.deepEqual(f.events,[]);
 });
+test('local Shift selection follows draft anchors without switching the active file',async()=>{
+ const f=fixture(6,1),state=await f.api.prepare(f.folder);f.api.render();
+ const click=(index,keys={})=>{
+   const row=f.ids.draftBox.children.find(n=>n.dataset.editorDocumentIndex===String(index));
+   row.onclick({...keys,stopPropagation(){},preventDefault(){}});
+   return [...state.selected];
+ };
+ assert.deepEqual(click(4,{shiftKey:true}),['1','2','3','4']);
+ assert.deepEqual(click(2,{shiftKey:true}),['2','3','4']);
+ assert.deepEqual(click(3,{ctrlKey:true}),['2','4']);
+ assert.deepEqual(click(1),[]);
+ assert.deepEqual(click(0,{shiftKey:true}),['0','1']);
+ assert.equal(f.context.curDraft,1);
+ assert.ok(!f.nodes.some(n=>n.type==='checkbox'));
+});
+test('bulk removal skips selected neighbours and only hides history entries',async()=>{
+ const f=fixture(5,2);await f.api.prepare(f.folder);
+ const pending=f.api.removeReference(f.context.chapterDrafts.slice(1,4));await settle();
+ assert.equal(f.context.activeEditorDocument().id,'0');
+ f.finish();await pending;
+ assert.deepEqual(f.data['Story_Drafts.json'].drafts.map(row=>row.id),['0','4']);
+ assert.deepEqual(f.data['Local_Files.json'].files.filter(file=>file.hidden).map(file=>file.id),['1','2','3']);
+ assert.ok(!f.events.includes('save'));
+});
+test('header blocks mixed types and merges Markdown source in list order into a separate file',async()=>{
+ const f=fixture(3,0),root=f.context.window,io=root.LmLocalFiles,files=f.data['Local_Files.json'].files;
+ const outputs=[],messages=[];
+ files.forEach((file,i)=>file.name=['a.md','b.markdown','c.txt'][i]);
+ const sources=files.map(file=>({text:'# '+file.name,queryPermission:async()=>'granted'}));
+ io.record=async(key,value)=>value||(key.startsWith('local-file-project:')?{handle:sources[Number(key.split(':').pop())]}:null);
+ io.readText=async h=>({text:h.text,hash:h.text});
+ io.saveText=async(h,text)=>{assert.ok(!sources.includes(h));h.text=text;outputs.push(text);};
+ f.folder.getDirectoryHandle=async()=>({getFileHandle:async(name,options)=>{
+   if(!options?.create)throw Object.assign(Error(),{name:'NotFoundError'});
+   return {name,text:''};
+ }});
+ Object.assign(root,{requestAdvancedSettingsDecision:async()=>true,createDefaultDraft:()=>({}),normalizeDraft:d=>d,showMiniReminder:m=>messages.push(m)});
+ Object.assign(f.context,{TextEncoder,crypto:require('node:crypto')});
+ const state=await f.api.prepare(f.folder);
+ const mergeButton=()=>f.nodes.findLast(n=>n.className.includes('draft-title-merge-btn'));
+ state.selected.add('2');state.selected.add('0');f.api.render();
+ assert.equal(mergeButton().disabled,true);
+ state.selected.clear();state.selected.add('1');state.selected.add('0');f.api.render();
+ assert.equal(mergeButton().disabled,false);
+ await mergeButton().onclick({stopPropagation(){}});
+ assert.deepEqual(outputs,['# a.md\n\n# b.markdown'],messages.join(' '));
+ assert.equal(f.data['Story_Drafts.json'].drafts.length,4);
+ assert.equal(f.data['Local_Files.json'].files[3].mergedLocal,true);
+ assert.equal(state.selected.size,0);
+});

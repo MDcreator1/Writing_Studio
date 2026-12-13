@@ -3,14 +3,21 @@
 (function initializeNamingFileSafety() {
   const writeTasks = new WeakMap();
   const migrationTasks = new WeakMap();
+  const pendingImports = new WeakMap();
+  const pendingJournalSetupCleanup = new WeakMap();
   async function readHandleText(handle) {
     return (await handle.getFile()).text();
   }
 
   async function writeHandleText(handle, value) {
     const writable = await handle.createWritable();
-    await writable.write(value);
-    await writable.close();
+    try {
+      await writable.write(value);
+      await writable.close();
+    } catch (error) {
+      try { await writable.abort?.(); } catch {}
+      throw error;
+    }
   }
 
   function validatePayload(value, label) {
@@ -148,11 +155,14 @@
   }
 
   async function recoverPromotion(project) {
+    await pendingImports.get(project)?.catch(() => {});
     await recoverTextImport(project);
+    await retryJournalSetupCleanup(project, promotionJournalFile);
     const handle = await existingNamingFile(project, promotionJournalFile);
     if (!handle) return;
     const journal = JSON.parse(await readHandleText(handle));
     if (!journal || !Array.isArray(journal.previousFiles) || !Array.isArray(journal.removePaths)) throw new Error('Invalid promotion recovery journal.');
+    await window.LmProjectHealth?.preserveInterrupted(project,promotionJournalFile,journal);
     if (journal.phase !== 'committed') await restorePromotionFiles(project, journal);
     else for (const path of journal.removePaths) await removePath(project, path);
     await project.removeEntry(promotionJournalFile);
@@ -160,11 +170,39 @@
 
   const importJournalFile = 'Text_Import.transaction.json';
 
+  function recoveryPending(message, cause, retryRollback) {
+    return Object.assign(new Error(message, { cause }), { rollbackIncomplete: true, retryRollback });
+  }
+
+  async function retryJournalSetupCleanup(project, path) {
+    await pendingJournalSetupCleanup.get(project)?.get(path)?.();
+  }
+
+  async function prepareJournal(project, path, saveJournal) {
+    try { await saveJournal(); }
+    catch (error) {
+      let cleanups = pendingJournalSetupCleanup.get(project);
+      if (!cleanups) pendingJournalSetupCleanup.set(project, cleanups = new Map());
+      const cleanup = async () => {
+        await removePath(project, path);
+        cleanups.delete(path);
+      };
+      cleanups.set(path, cleanup);
+      try { await cleanup(); }
+      catch (cause) {
+        throw recoveryPending('Journal setup failed. Retry cleanup before continuing.', cause, cleanup);
+      }
+      throw error;
+    }
+  }
+
   async function recoverTextImport(project) {
+    await retryJournalSetupCleanup(project, importJournalFile);
     const handle = await existingNamingFile(project, importJournalFile);
     if (!handle) return;
     const journal = JSON.parse(await readHandleText(handle));
     if (!journal || !Array.isArray(journal.previousFiles)) throw new Error('Invalid text import recovery journal.');
+    await window.LmProjectHealth?.preserveInterrupted(project,importJournalFile,journal);
     if (journal.phase !== 'committed') await restorePromotionFiles(project, journal);
     await project.removeEntry(importJournalFile);
   }
@@ -176,10 +214,13 @@
     const previous = writeTasks.get(project) || Promise.resolve();
     const task = previous.catch(() => {}).then(() => performTextImport(project, options));
     writeTasks.set(project, task);
+    pendingImports.set(project, task);
+    const forget = () => { if (pendingImports.get(project) === task) pendingImports.delete(project); };
+    void task.then(forget, forget);
     return task;
   }
 
-  async function performTextImport(project, { files, checkpoint, onProgress, onRollback, onCommitted }) {
+  async function performTextImport(project, { files, checkpoint, onProgress, onRollback, onCommitted, rollbackOnLateCancel = true }) {
     await checkpoint?.();
     if (!project) {
       for (let index = 0; index < files.length; index++) {
@@ -194,9 +235,14 @@
     const paths = files.map(file => file.path);
     if (new Set(paths).size !== paths.length || paths.includes(importJournalFile)) throw new Error('Invalid text import file batch.');
     const previousFiles = [];
-    for (const path of paths) {
+    for (const { path, mustBeNew, validatePrevious } of files) {
       await checkpoint?.();
-      try { previousFiles.push({ path, text: await readHandleText((await pathHandle(project, path)).handle) }); }
+      try {
+        const text = await readHandleText((await pathHandle(project, path)).handle);
+        if (mustBeNew) throw new Error('The import destination already exists.');
+        validatePrevious?.(text);
+        previousFiles.push({ path, text });
+      }
       catch (error) {
         if (error?.name !== 'NotFoundError') throw error;
         previousFiles.push({ path, text: null });
@@ -210,24 +256,22 @@
       await writeHandleText(journalHandle, payload);
       if (await readHandleText(journalHandle) !== payload) throw new Error('Import recovery journal verification failed.');
     };
+    const touched = new Set();
     const rollback = async () => {
       journal.phase = 'prepared';
+      journal.previousFiles = previousFiles.filter(file => touched.has(file.path));
       await saveJournal();
       await restorePromotionFiles(project, journal);
-      await project.removeEntry(importJournalFile);
+      await removePath(project, importJournalFile);
     };
-    try { await saveJournal(); }
-    catch (error) {
-      // No import file has been touched yet; an incomplete journal is disposable.
-      await project.removeEntry(importJournalFile);
-      throw error;
-    }
+    await prepareJournal(project, importJournalFile, saveJournal);
     try {
       for (let index = 0; index < files.length; index++) {
         await checkpoint?.();
         if (project !== projectDirectoryHandle) throw new Error('Project changed during import.');
         const file = files[index];
         onProgress?.({ written: index, total: files.length, file });
+        touched.add(file.path);
         if (file.text === null) {
           await removePath(project, file.path);
           try {
@@ -236,6 +280,7 @@
           } catch (error) { if (error?.name !== 'NotFoundError') throw error; }
         } else {
           const target = await pathHandle(project, file.path, true);
+          await checkpoint?.();
           await writeHandleText(target.handle, file.text);
           if (await readHandleText(target.handle) !== file.text) throw new Error(`Import verification failed: ${file.path}`);
         }
@@ -246,24 +291,24 @@
       journal.phase = 'committed';
       await saveJournal();
       // A cancel click during the final journal write still restores the batch.
-      await checkpoint?.();
+      if (rollbackOnLateCancel) await checkpoint?.();
     } catch (error) {
       onRollback?.();
       try {
         await rollback();
       } catch (rollbackError) {
         // Keep the journal so reopening can finish recovery after a disk error.
-        const failure = new Error('Import rollback could not finish. Reopen this project to retry recovery.');
-        failure.cause = rollbackError;
-        failure.rollbackIncomplete = true;
-        failure.retryRollback = rollback;
-        throw failure;
+        throw recoveryPending('Import rollback could not finish. Retry recovery before importing again.', rollbackError, rollback);
       }
       throw error;
     }
     onCommitted?.();
     try { await project.removeEntry(importJournalFile); }
-    catch (error) { console.warn('Committed import journal cleanup will retry on open:', error); }
+    catch (error) {
+      console.warn('Committed import journal cleanup will retry on open:', error);
+      return { committed: true, cleanupPending: true };
+    }
+    return { committed: true, cleanupPending: false };
   }
 
   async function commitPromotion(project, { promotionId, documents, removePaths = [], coalesceSnapshots=false }) {
@@ -285,7 +330,16 @@
       await writeHandleText(journalHandle, value);
       if (await readHandleText(journalHandle) !== value) throw new Error('Promotion journal verification failed.');
     };
-    await saveJournal();
+    await prepareJournal(project, promotionJournalFile, saveJournal);
+    const rollback = async () => {
+      if (journal.phase !== 'prepared') {
+        journal.phase = 'prepared';
+        try { await saveJournal(); }
+        catch (error) { journal.phase = 'committed'; throw error; }
+      }
+      await restorePromotionFiles(project, journal);
+      await removePath(project, promotionJournalFile);
+    };
     try {
       for (const item of documents) {
         if (project !== projectDirectoryHandle) throw new Error('Project changed during promotion.');
@@ -295,29 +349,39 @@
       }
       if (!await writeCurrentProject(project, { skipSnapshotSync: true })) throw new Error('Naming promotion save failed.');
       if (project !== projectDirectoryHandle) throw new Error('Project changed during promotion.');
-      await writeDraftsDataToProject({skipSnapshotSync:coalesceSnapshots});
+      await writeDraftsDataToProject({skipSnapshotSync:true});
       if (project !== projectDirectoryHandle) throw new Error('Project changed during promotion.');
-      await writeProjectManifest();
+      // Settings and rendering caches are unchanged/derived here. A cache or
+      // settings writer must not roll back verified chapter and Naming files.
+      await writeProjectManifest(undefined,{skipDerivedData:true,skipSnapshotSync:true});
       if (project !== projectDirectoryHandle) throw new Error('Project changed during promotion.');
       journal.phase = 'committed';
       await saveJournal();
     } catch (error) {
-      await restorePromotionFiles(project, journal);
-      await project.removeEntry(promotionJournalFile);
+      try { await rollback(); }
+      catch (cause) {
+        throw recoveryPending('Promotion recovery is pending. Retry recovery before promoting again.', cause, rollback);
+      }
       throw error;
     }
     // The commit is durable. A cleanup failure is retried from the journal on open.
+    try { await window.LmInitialRendering?.syncLeftPanelData?.(); }
+    catch(error) { console.warn('Promotion saved; sidebar snapshot refresh skipped:',error); }
     try {
       for (const path of removePaths) await removePath(project, path);
       await project.removeEntry(promotionJournalFile);
-    } catch (error) { console.warn('Committed promotion cleanup will retry on open:', error); }
-    return true;
+    } catch (error) {
+      console.warn('Committed promotion cleanup will retry on open:', error);
+      return { committed: true, cleanupPending: true };
+    }
+    return { committed: true, cleanupPending: false };
   }
 
   function writeCurrentProject(projectHandle, options = {}) {
     if (!projectHandle) return Promise.resolve(false);
     const previous = writeTasks.get(projectHandle) || Promise.resolve();
     const task = previous.catch(() => {}).then(async () => {
+      options.assertCurrent?.();
       if (projectHandle !== projectDirectoryHandle) return false;
       const suppliedAuthoritativeData = options.authoritativeData
         ? normalizeNamingData(options.authoritativeData)
@@ -327,6 +391,7 @@
       if (projectHandle !== projectDirectoryHandle) return false;
       const existingHandle = await existingNamingFile(projectHandle, PROJECT_NAMING_FILE);
       const existingText = existingHandle ? await readHandleText(existingHandle) : '';
+      options.assertCurrent?.();
       const existingData = existingText ? validatePayload(existingText, 'Existing Story_Naming.json') : null;
       // Keep a local full-data reference: snapshot refresh may replace the global
       // namingData with a per-document projection while this async write is active.
@@ -348,7 +413,9 @@
       if (semanticPayload !== semanticExisting) {
         await writeVerified(projectHandle, PROJECT_NAMING_FILE, payload);
       }
+      options.assertCurrent?.();
       if (projectHandle !== projectDirectoryHandle) return true;
+      if(typeof cacheFolderNaming==='function')void cacheFolderNaming(projectHandle,authoritativeData);
       try { localStorage.setItem(NAMING_STORAGE_KEY, JSON.stringify(authoritativeData)); }
       catch (cacheError) { console.warn('Naming browser cache update skipped:', cacheError); }
       try { if (!options.skipSnapshotSync) await window.LmInitialRendering?.syncNamingIndex?.(authoritativeData); }

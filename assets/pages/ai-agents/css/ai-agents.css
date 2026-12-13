@@ -113,6 +113,13 @@ body {
   gap: 12px;
 }
 
+@media (max-width: 600px) {
+  .agents-header,
+  .header-right {
+    flex-wrap: wrap;
+  }
+}
+
 /* Buttons */
 .btn {
   display: inline-flex;
@@ -184,7 +191,7 @@ body {
 /* Metrics Grid */
 .metrics-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 16px;
 }
 
@@ -236,7 +243,7 @@ body {
 
 @media (max-width: 1280px) {
   .dashboard-split {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -259,7 +266,7 @@ body {
 
 .agents-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 18px;
 }
 

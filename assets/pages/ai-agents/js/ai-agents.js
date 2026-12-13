@@ -301,9 +301,17 @@ function runAgentDiagnostic(agentId) {
 }
 
 // Run Full Novel Audit Simulation
+const continuityAuditTimers = new Set();
+
+function cancelContinuityAudit() {
+  for (const timer of continuityAuditTimers) clearTimeout(timer);
+  continuityAuditTimers.clear();
+}
+
 function runFullContinuityAudit() {
+  cancelContinuityAudit();
   logConsole('sys', '================================================');
-  logConsole('sys', '🚀 STARTING FULL NOVEL CONTINUITY & LORE AUDIT');
+  logConsole('sys', 'Starting simulated continuity audit with sample results.');
   logConsole('sys', '================================================');
 
   const steps = [
@@ -319,9 +327,11 @@ function runFullContinuityAudit() {
   ];
 
   steps.forEach(step => {
-    setTimeout(() => {
+    const timer = setTimeout(() => {
+      continuityAuditTimers.delete(timer);
       logConsole(step.type, step.msg);
     }, step.delay);
+    continuityAuditTimers.add(timer);
   });
 }
 
@@ -338,6 +348,7 @@ function logConsole(type, message) {
 }
 
 function clearConsoleLog() {
+  cancelContinuityAudit();
   const output = document.getElementById('consoleOutput');
   if (output) output.innerHTML = '';
 }

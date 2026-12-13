@@ -98,6 +98,7 @@ async function init() {
   if (window.LmHindiUnicodeEditing?.initHindiUnicodeEditing) {
     window.LmHindiUnicodeEditing.initHindiUnicodeEditing(editor, {
       canEdit: () => typeof canEditActiveDocument !== 'function' || canEditActiveDocument(),
+      documentGeneration: () => editorDocumentLoadSequence,
       onBeforeLogicalEdit({ inputType } = {}) {
         editorHistoryBeforeInput({
           inputType: inputType || '',
@@ -114,8 +115,9 @@ async function init() {
         updateFormattingButtons({ syncFromSelection: false });
         scheduleEditorCaretAutoScroll();
       },
-      onCompositionComplete() {
+      onCompositionComplete({ isCurrent }) {
         requestAnimationFrame(() => {
+          if (!isCurrent()) return;
           syncEditorPlaceholderState();
           updateFormattingButtons({ syncFromSelection: false });
           scheduleEditorCaretAutoScroll();

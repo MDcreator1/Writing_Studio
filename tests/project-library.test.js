@@ -37,6 +37,7 @@ test('local workspace choice persists and never resumes saved cloud accounts', a
   ctx.setLocalProjectSession(true);
   assert.equal(ctx.isLocalOnlyProjectSession(),true);
   assert.equal(await ctx.projectLibraryConnection(),null);
+  assert.equal(await ctx.projectLibraryConnection({includeCloudLibrary:true}),null);
   const reloaded=setup({window});
   assert.equal(reloaded.hasLocalProjectSessionChoice(),true);
   assert.equal(await reloaded.projectLibraryConnection(),null);
@@ -353,6 +354,18 @@ test('external validation rejects missing manifests, malformed parts and missing
   }
   await ctx.validateExternalProjectFiles({ getFileHandle: async () => ({ title: 'New story', type: 'story', parts: [], chapters: [] }) });
 });
+test('external validation recovers an interrupted promotion before checking chapter paths',async()=>{
+ let recovered=false;
+ const ctx=setup({window:{LmNamingFileSafety:{recoverPromotion:async()=>{recovered=true;}}}});
+ await ctx.validateExternalProjectFiles({getFileHandle:async()=>{
+   assert.equal(recovered,true);
+   return {title:'Recovered project',type:'novel',parts:[],chapters:[]};
+ }});
+});
+test('external validation preserves recovery errors instead of misreporting an invalid folder',async()=>{
+ const ctx=setup({window:{LmNamingFileSafety:{recoverPromotion:async()=>{throw Error('Recovery needs folder access');}}}});
+ await assert.rejects(ctx.validateExternalProjectFiles({}),/Recovery needs folder access/);
+});
 
 test('selecting a project inside the workspace through the external picker is rejected', async () => {
   const handle = folder(1);
@@ -370,7 +383,11 @@ test('creation seeds a blank first draft and independent naming before switching
   const files = new Map();
   const directories = prefix => ({
     async getDirectoryHandle(name) { return directories(prefix + name + '/'); },
-    async getFileHandle(name) { return prefix + name; }
+    async getFileHandle(name, {create} = {}) {
+      const path = prefix + name;
+      if (!files.has(path) && !create) throw Object.assign(Error('Missing'), {name:'NotFoundError'});
+      return path;
+    }
   });
   const old = { name: 'Old novel' };
   const target = { name: 'New novel', ...directories('') };
@@ -385,6 +402,7 @@ test('creation seeds a blank first draft and independent naming before switching
     projectManifestForStorage: value => value, normalizeProjectManifest: value => value,
     createDefaultDraft: () => ({ contentPath: 'Drafts/draft_01.txt', content: '' }),
     normalizeNamingData: () => ({ entries: [] }), createUniqueStoryDirectory: async () => target,
+    uniqueNameKey: value => value, sanitizeStoryFolderName: value => value,
     PROJECT_CHAPTER_EDIT_DRAFTS_DIR: 'Chapter edits', PROJECT_TRASH_DIR: 'Trash',
     PROJECT_TRASH_DRAFTS_FILE: 'Trash/Trash_Drafts.json', PROJECT_DRAFTS_FILE: 'Story_Drafts.json',
     PROJECT_NAMING_FILE: 'Story_Naming.json', PROJECT_MANIFEST_FILE: 'Chapters_info.json',
@@ -408,7 +426,8 @@ test('creation seeds a blank first draft and independent naming before switching
     hideProjectGate() {}, isHomePage: () => false,
     refreshProjectUI: () => events.push('render'), setSaveStatusDot() {}
   });
-  vm.runInContext(creation, ctx);
+  const foundation = fs.readFileSync(require.resolve('../assets/shared/js/06a-project-storage-foundation.js'),'utf8');
+  vm.runInContext(foundation.slice(foundation.indexOf('const pendingLocalProjectCreations'), foundation.indexOf('async function activateNewsProjectHandle')) + creation, ctx);
   await ctx.createStoryFromInfoForm();
   assert.deepEqual(events, ['load', 'close', 'render']);
 });

@@ -138,16 +138,14 @@ function projectDetailsFactIndexByKey(factKey = '') {
 }
 
 async function projectDetailsPersistFactPins() {
-  const manifest = projectDetailsEditManifest();
-  if (!manifest) return;
-  localStorage.setItem(FACTS_STORAGE_KEY, JSON.stringify(storyFacts || []));
-  await projectDetailsPersistEditedManifest({
-    ...manifest,
-    facts: storyFacts || []
-  });
+  await projectDetailsPersistFacts();
 }
 
 async function projectDetailsPersistFacts() {
+  if (projectDirectoryHandle) {
+    await window.LmFactsPanelData.writeProjectData(storyFacts || []);
+    return;
+  }
   const manifest = projectDetailsEditManifest();
   localStorage.setItem(FACTS_STORAGE_KEY, JSON.stringify(storyFacts || []));
   if (!manifest) return;
@@ -176,6 +174,7 @@ function projectDetailsToggleFactPin(factKey = '') {
   projectDetailsRenderNotes(projectDetailsCurrentState?.documents || []);
   projectDetailsPersistFactPins().catch(error => {
     console.warn('Project details fact pin save failed:', error);
+    projectDetailsNotify(error.message, true);
   });
 }
 
@@ -216,9 +215,9 @@ function projectDetailsPersistFactTitle(factId = '', nextKeyword = '') {
   localStorage.setItem(FACTS_STORAGE_KEY, JSON.stringify(storyFacts));
   projectDetailsClearTitleEditState();
   projectDetailsRerenderAfterNamingEdit();
-  projectDetailsNotify('Fact updated.');
-  projectDetailsPersistFacts().catch(error => {
+  projectDetailsPersistFacts().then(() => projectDetailsNotify('Fact updated.')).catch(error => {
     console.warn('Project details fact title save failed:', error);
+    projectDetailsNotify(error.message, true);
   });
   return true;
 }
@@ -624,12 +623,12 @@ function projectDetailsGraphDocumentNameBars(documentItem = null) {
   const stats = projectDetailsDocumentStats(documentItem);
   const nameMap = new Map();
   [...(stats.attachedNames || []), ...(stats.detectedNames || [])].forEach(entry => {
-    if (!entry?.id) return;
-    const count = projectDetailsCountDocumentTerm(documentItem, entry.name);
+    if (!entry?.id || nameMap.has(entry.id)) return;
+    const count = projectDetailsCountDocumentName(documentItem, entry);
     if (count <= 0) return;
     nameMap.set(entry.id, {
       entry,
-      count: (nameMap.get(entry.id)?.count || 0) + count,
+      count,
       isAttached: projectDetailsNameDocumentMatches(entry, documentItem)
     });
   });
@@ -697,12 +696,11 @@ function projectDetailsGraphSelectedEntityModels(documents = []) {
 }
 
 function projectDetailsGraphChapterRowsForEntity(entity = {}, chapterDocuments = []) {
-  const term = entity.kind === 'fact'
-    ? entity.model?.fact?.keyword || ''
-    : entity.model?.entry?.name || '';
   return chapterDocuments.map(documentItem => ({
     documentItem,
-    count: projectDetailsCountDocumentTerm(documentItem, term)
+    count: entity.kind === 'fact'
+      ? projectDetailsCountDocumentTerm(documentItem, entity.model?.fact?.keyword || '')
+      : projectDetailsCountDocumentName(documentItem, entity.model?.entry)
   }));
 }
 
@@ -957,9 +955,9 @@ async function projectDetailsLoadState() {
     : migrateNamingDataset(namingFallback));
 
   const storedFacts = projectDetailsStoredJson(FACTS_STORAGE_KEY, []);
-  const factSource = Array.isArray(projectManifest.facts) && projectManifest.facts.length
-    ? projectManifest.facts
-    : storedFacts;
+  const factSource = projectDirectoryHandle
+    ? await window.LmFactsPanelData.ensureLegacyMigration(rawManifest.facts || rawManifest.storyFacts)
+    : (Array.isArray(projectManifest.facts) && projectManifest.facts.length ? projectManifest.facts : storedFacts);
   const rawFactById = new Map((Array.isArray(factSource) ? factSource : [])
     .filter(fact => fact && typeof fact === 'object')
     .map(fact => [String(fact.id || ''), fact]));
@@ -993,7 +991,7 @@ let projectDetailsTabLoaded = {
   changes: false
 };
 
-function projectDetailsRenderAll(state) {
+function projectDetailsRenderAll(state, tabName) {
   projectDetailsCurrentState = state || null;
   projectDetailsSetEditButtonState(Boolean(state?.manifest));
 
@@ -1015,8 +1013,9 @@ function projectDetailsRenderAll(state) {
 
   const activeTabBtn = document.querySelector('.project-details-tab.is-active');
   const activeTab = activeTabBtn?.dataset?.projectDetailsTab || 'documents';
-  projectDetailsActivateTab(activeTab);
+  const activation = projectDetailsActivateTab(tabName || activeTab);
   projectDetailsSyncCustomScrollThumbs();
+  return activation;
 }
 
 function projectDetailsStoryLibraryButton() {
@@ -1415,8 +1414,6 @@ async function projectDetailsActivateTab(tabName = 'documents', options = {}) {
     projectDetailsShowSectionLoader(safeTab, true);
     try {
       if (safeTab === 'notes') {
-        if (force) projectDetailsMentionsCache = null;
-        await projectDetailsLoadMentionsCache();
         projectDetailsRenderNotes(projectDetailsCurrentState?.documents || []);
       } else if (safeTab === 'changes') {
         projectDetailsRenderChanges(projectDetailsCurrentState?.changes || []);

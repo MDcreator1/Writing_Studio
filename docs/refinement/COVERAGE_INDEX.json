@@ -1,0 +1,2141 @@
+{
+  "generatedAt": "2026-12-10T11:17:28.879Z",
+  "counts": {
+    "partial/mentioned": 45,
+    "structural-only": 26,
+    "source-reviewed": 18,
+    "unreviewed": 74,
+    "snapshot-only": 1,
+    "test-source-unreviewed": 61
+  },
+  "meaning": "Source review is not runtime verification. Partial/mentioned includes dependency observations; read the linked batch scope. Test execution does not review test source.",
+  "rows": [
+    {
+      "path": "ai-agents.html",
+      "status": "partial/mentioned",
+      "batches": [
+        "01"
+      ],
+      "currentHash": "a8aa404e3560e706736aa8fc76e74d1b94bc78c786cda522960777a817bb039a",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/ai-agents/css/ai-agents.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "0c0a52c8e4b0a7a9128a3044a9c80df63f34603a2f6e9196b1d4889c86f13b12",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/ai-agents/js/ai-agents.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "08"
+      ],
+      "currentHash": "286b7a49f0638198b21bf40a9ea7d9fea0f67bc5678e9a806e93e123e566c15f",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/home/css/00-home-page.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "5d66053215ffcd9369876af1c454d9c37667260ab38685315148f716f3ce58f4",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/home/css/01-home-responsive.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "2e439235214a2701f80d8d3ad469fddcb2b49b5eae018ae4122e8d5c995a25c1",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/home/js/00-home-page.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "01"
+      ],
+      "currentHash": "3d28315684ebd8b3998b2e6f7b874449dc29e4f26a8a4305a31c1296df1e85dc",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/home/js/01-home-responsive.js",
+      "status": "source-reviewed",
+      "batches": [],
+      "currentHash": "eb1de90f134db8d10990689475ae080d0953161a7cf81249ed7d2b5fae29289f",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/home/js/overview/00-home-overview-utils.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "6d09eb0b636436b1bbca293f779784e0fb92d8990cf199b23481cdd379d6b668",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/home/js/overview/01-story-writing-overview.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "626fe41c930e6c8c3a1bedd389f3970e17927763ac0ca2c0ad53f5713cb1df3f",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/home/js/overview/02-novel-writing-overview.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "c9373350dfd595142943a89277350cab910cebb9dfabeb65446547a56520c4c1",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/home/js/overview/03-news-article-overview.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "51d4853a23f722639288c02a3be708bf1aeea95ccd98b1a60418628914dc842c",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/home/js/overview/04-essay-longform-overview.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "7e16c8d7c8da892c2124a8b0f199f0f0eabc07f32d624b4df5574c1eea94d334",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/home/js/overview/05-poetry-overview.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "58d1c2bdaa81a6053c521b090f75d2fada8a2682b897275d92f71a53e210fc2f",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/home/js/overview/06-screenplay-overview.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "6c4373b36c11204ac1230be496bd8b819c3cadce613126ad18acc891711d3760",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/home/temporary-home-overview-panel.html",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "6d5f319d065fb90d5d2a062f61c077562d63b6cff40e74e82d2a75c492b34038",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/news-article-editor/css/00-news-editor.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "2c1936d07f0cb0a0e17a70667884d59f3c820e12f8f4f38e03aa07580063624f",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/news-article-editor/js/00-news-editor.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "08"
+      ],
+      "currentHash": "7f3a0b0fe5f9235ba3872ec7c18dabbf687da761ff34e94ca894cf08126a3477",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/project-details/css/00-project-details.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "54af11cb42e2fdd9b8ffc6ae9ae9d888c320bfd4aff1e9e56aa9bed99002d9a5",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/project-details/js/00a-details-foundation-documents.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "05"
+      ],
+      "currentHash": "2da393e17f043b8ca63b07a731553e61a4c35aeadd228390c1cb8f615194b3ef",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/project-details/js/00b-details-document-names.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "05"
+      ],
+      "currentHash": "9cc0a62ba5c6d4ac3235899214eb03afc067f611029ad413a9ed286bb8bbeba3",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/project-details/js/00c-details-facts-graphs.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "05"
+      ],
+      "currentHash": "43f8bb76e184af994c327bef7871d0201395525afaa5a74aa1eb9bf94f71f038",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/project-details/js/00d-details-tabs-browsers.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "05"
+      ],
+      "currentHash": "3e43ceadbad9b0fb6089ccf30d9be997fe88334006a8be38f21fd5277e4ba04a",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/00-editor-layout.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "c67998a5116caf590589cab00e2db665ffc27e1c3be93d0032b5169971193988",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/01-floating-tools.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "f2a336c72915f44762b6866865d4ab101937fdca335ac549156333977ca13733",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/02-side-panels.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "960d0202d7c83ebb94d74784ad6ddc91c5941ae303d552770d38f4a8c41053b2",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/03-focus-responsive.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "e04458f32cc1e467bbd3bcbd08fc9779ed10f37f913b4a11e8336a5c25ef1bc7",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/04-advanced-draft-promote.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "4dae2a2e874e74363dc2afd08381330d5d24831882b5ab9b7f4a9e58ca3c64db",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/05-text-import.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "85011a57c83153bb2de9c6a0f2da52e7f0b033555e4d6c2f03cae43971bb0862",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/06-advanced-editor-settings.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "be0e62febb15da566e203aef373a858f2367e875e9b9c274a80dee94a3796dbd",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/07-advanced-word-editing.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "3362785b04a6c88c5ec89e14da4b25be75496c20c06854aa926bb790fec46109",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/08-mobile-floating-panels.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "33e0a9d80e1d7540b4baafbcf1df5999cb370966220ed668809024ac4771cdbe",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/css/09-mobile-settings.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "50bd1f6b638e8f51fb2026104d70394ecaec6077d89dd66c7e94d734b3975a18",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/00-hindi-unicode-input.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "04"
+      ],
+      "currentHash": "66d6c2bd9bc137f55cbfa108587c1bfd96bf7756c6faebb486006db68b993408",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/00a-chapter-sidebar-data.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "f8f5ea3eb06b9d45e00416c43f8588342445e1ec29bd5715ec65da168e759ccd",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/00b-workspace-section-loader.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "1d0f15b12477e9be0f940aef8763eafa4c714c3e448e80a3621b9c7fe0a66ff2",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/00c-facts-panel-data.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "05"
+      ],
+      "currentHash": "d98cefa059e5a9ce7c394f74e03da0a47835dccb4081d0fbd913ba5580834d8c",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/00d-first-project-open-repair.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "1799e43402e4c464f94ca43edb58d89f4926827dbab8226cab2f4648d11c79c2",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/00e-initial-rendering-store.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "9370d0bc73c8905b1fc9cbf351f79ed44acfc527349e141a80d99fab890ad56b",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/00f-rendering-snapshot-tools.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "e5734115d7a0352169afa63965a1276ab7f4782855698a8a77e6e64d0ffe0530",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/00fa-naming-scan-policy.js",
+      "status": "source-reviewed",
+      "batches": [
+        "05"
+      ],
+      "currentHash": "ba6d0a6986d4c5929f3eb497fb53ece06fab7dc6391521904b627096c3c0c771",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/00fb-naming-scan-memory.js",
+      "status": "source-reviewed",
+      "batches": [
+        "05"
+      ],
+      "currentHash": "72c2bdd31a903ca521297efd90ea0ffd9f70875c3f00a47ed78aaacf2b3b1ba9",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/01a-editor-foundation-history.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "04"
+      ],
+      "currentHash": "769a8dd590abcbce1741b61d9e021b952831d18d054dac22f701912bf6f449bb",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/01b-history-auto-scroll.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "04"
+      ],
+      "currentHash": "6af1cdaa88abcdf916cea3a7a53af92671164332bff332f6ae57c643725f694f",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/01c-auto-scroll-find.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "ca11feb6155744a76f4c4036b6f67ff1b1d410710a914cfa60a383fd4a036c63",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/01d-editor-init-chapters.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "04"
+      ],
+      "currentHash": "b9c9f03cf0013eba8417ed2bcc21e5b9e3a7701dd9215c8106f6396718c29ccb",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/01e-chapter-parts.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "46cad47d53cea72c49300ac4671bc76329d7d4a2fa7a3f396639ed15072d460e",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/01f-drafts-management.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "c4613dacdcbc1b7b30714ba9606c72f7db560fa8296e3a361a7c8ad365ddf592",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/01g-trash-drafts-virtualization.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "04"
+      ],
+      "currentHash": "a710a940318fa20904bbd1d39a0e878337dad7beeba0a6e760b3f3c9b88af445",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/01h-virtual-editor-pipeline.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "04"
+      ],
+      "currentHash": "8fd6c99cced06c498e4e9082f6a10243165657557d9139a3e73c002ab76eda5e",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/01i-draft-promote-smart-clipboard.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "06"
+      ],
+      "currentHash": "cad3b22f8f4d8edef06670648c2b7c89edb5b6cef2a69f46360266979228cd32",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/01ia-draft-operation-progress.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "0251eddc6820ad2e2be6bf72b343a261ec4b9c308de209e3032ec5adeea7af1d",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/02a-find-replace-core.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "604d0add6545bf3f3e72290a04bc71ddf36275bb9a546bd6958f0ae69a762b22",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/02b-editor-formatting-ai.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "83d95648184ba4cdae4dab33d64a43c971afda97d3626330c95a60023eb90297",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/02c-find-results-word-editing.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "1ef982f5abb4160b5f1b9aa7f0a7e51a8884b38aacdcc120dd48d9fe959e1f4c",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/02d-side-info-scroll-thumbs.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "74f3de76025d86326208d7a0d11760b3578220ceae350e6613c4470dabc623f8",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/03a-naming-panel-core.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "4dbe758b0552030819132d431cb2ca0bf8e2db971111f37a7993e93c7d99ef4b",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/03aa-naming-deep-scan-source.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "05"
+      ],
+      "currentHash": "da8a570002246fd74a2c186a450ceaddd9cab1a872eb5a8385af2a8da5e9d752",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/03b-naming-categories-search.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "a57654234ed3c400bd89631744601e964a0545b8ab9b5bfa1945eeac9706063f",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/03c-naming-deep-scan-facts.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "05"
+      ],
+      "currentHash": "716dd224ac9a855dc3223f922140304582de2d76372e9f9a4e99f81e625840d8",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/03d-naming-category-sort.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "e1ecaba647cc49d81df3c5d048ed201d8e7e80d8dec75753186b89426fabdb83",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/03e-name-detail-aliases.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "7bf1992a845a2aabd1008de7f2d32cc1462567d38ff898f8a197de86a66af2ae",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/03f-naming-portable-transfer.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "1e3aa08a5eff137df98c6e7fd11eef9753eb6308bfea8b8bc1db4ab052b84705",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/03g-tablet-side-panel.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "4db25004b49360753c634eded92cf6cacc60038622bffcabdc8cfd416c116668",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/03h-story-title-fit.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "9547b2f78ba07f7a9fa16cb9daca9d1442ea7728d760d64b060f65e2c4ac05f3",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/03i-mobile-save-status.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "b605e4acbf1f745037a23ac7bef93f6028fc34ba25c751ff619a7aa1dcc13689",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/03j-mobile-chapters-panel.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "8f18997630a02030674f5406f438f97ce3ac7f913bc1217209e466fea06fc04b",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/03k-mobile-story-title.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "928ce7ea8e0c5f86f16c2e65228b65fd7593cbe3b050932b9085f2cb99f3c8b5",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/03l-mobile-chapter-tabs.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "702113e34cc56f7185933a2dba48c36a3af979a10d44f2e6c8b6b8b281d248a8",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/03m-mobile-floating-panels.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "c32876491fc86ed58b1cfdee54f2014d4cad51c64ed3286ea6992eadaea425f7",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/03n-mobile-editor-presentation.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "6f39745dae530cbccfb4cba294048f5d784c0d6c600fe6a43be3541001735fe3",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/04-editor-boot.js",
+      "status": "source-reviewed",
+      "batches": [
+        "01"
+      ],
+      "currentHash": "b27f99372b377c46eafb018baaa0201090a2dcbf2cf633b460f90b9a171ba7e5",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/05-advanced-draft-promote.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "06"
+      ],
+      "currentHash": "1b21117b710c06a512076bbc23e0889284e61ff4341dedef74d83820cc2c6cdd",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/05a-advanced-import-splitting.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "06"
+      ],
+      "currentHash": "455f8943dc73c0f249b60dfcf577a649ad3798e02572502434041e385f206227",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/05b-text-import-progress.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "06"
+      ],
+      "currentHash": "57b960dcfb9d68c808c6515137bc5f792126ccb9f075e50acefa573019901fc5",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/06-text-import.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "06"
+      ],
+      "currentHash": "9d39709c927578cb00e7540fcf8da3a9f6002e898d311bdbf53e5842823b6e5f",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/editor-html-bridge-worker.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "04"
+      ],
+      "currentHash": "1427cac60012b3e9b7a1dfc2f9951ac4e45cf741f697f324dc1e7a51f63e905e",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/editor-processing-worker.js",
+      "status": "snapshot-only",
+      "batches": [
+        "04"
+      ],
+      "currentHash": "61996f3309692b0d65ca2ad7c4d3f0f5eddec655a7eef2505509ab4eaea8267a",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/css/00-base.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "2037e22d203f175ecb3bb47246c655060ad0e06177f192495e668f686d4c7c56",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/css/01-find-modals.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "4e92f9571e0e33eb834c86605ce824f2a984493c3dfebb588b4dc9da1a960d64",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/css/99-theme-overrides.css",
+      "status": "partial/mentioned",
+      "batches": [
+        "08"
+      ],
+      "currentHash": "ed07010b18b57b5b797cf20ce0c5c4d92b6c530eadea2427d9438fb99c7ac0fd",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/css/cloud-login.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "0034b76933cd489db99a0b49db68f13ea24f12eabc0db85cfa9a3a6e7019af3f",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/css/document-naming-opening.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "4646537f7b391f42a596c6f21ccb61384c08598a7e0b90442dfbe4b63229a006",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/css/document-opening.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "d68fe8a7ef6a9d516c7592a7426d54b4c22201eebdfde18e3162a2f564db5818",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/css/editor-startup-skeleton.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "116272f92ae75e2d01c122ba982d2067056fcaf8d257a89073056afa586bf29d",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/css/linked-review.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "6b191ab327a8045a1163310fc6e9efd2aa686124fc6d0009af701e8659df3982",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/css/local-file-project.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "5120a4f5b6e8b4b77f303dc7b31ee32bc7f08e2570e53fdaf33f1e65ce9750f4",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/css/overflow-labels.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "c25ca13d55545de8d242eb7cd78f51e4acc8dd29535329d91fe9916e0d3639d6",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/css/project-tabs.css",
+      "status": "structural-only",
+      "batches": [],
+      "currentHash": "5389bff52654cafc48f2c98378b84b7ee7bd98cb9fab3f7a94a1ace9e9d16978",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/00-icon-registry.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "bd0d049a408ec4c793e762d63fbfd5c955ae41352e57d1b64caae8a6de279520",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/01-shortcut-tooltips.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "e6f472562f5511d8d82d43f20526c8e141eb29102404f736fce33722c5bc9f08",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/02-floating-panel-focus-return.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "ca33050d8e3876a0d0e9cd8053c74c77788584569777d4976cc60dff3437fd85",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/03-theme-controller.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "9e2632c62c46c594b5b693eae60fcf38bedd68667bc8e4b0e2cb56f97695daf1",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/04a-state-defaults-normalization.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "02"
+      ],
+      "currentHash": "01cb41555d62b01e1eaeac8a7619d3cf62de086d9fac205c087dd7514af4c6a0",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/04aa-naming-matcher.js",
+      "status": "source-reviewed",
+      "batches": [
+        "05"
+      ],
+      "currentHash": "47bd3f0278e0b56970e710cefcfcc0be9a4a28e5d2089007175a1ceff4e57653",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/04b-editor-document-state.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "02"
+      ],
+      "currentHash": "a5f3bf39307032262824c9a74ef270606da120c347cac609b9d3306dd3386ffc",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/05-floating-panel-positions.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "f76c997a98dee267b842c16e75052e02288dd8201c2b040afcea30d27be2e1c6",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/05a-editor-advanced-config.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "02"
+      ],
+      "currentHash": "83602994c92361fd9401bef6943f79a71c34ba84e9778b9a657cd16f6b6fc630",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/05aa-advanced-import-promote-settings.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "02"
+      ],
+      "currentHash": "d3a88f8fdc10bed4c8d00566478bf6085695c3a6a0c64ac94f9ec547f6b5047a",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/05b-advanced-word-editing.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "2d2d62b363bedd84c4bcaa8bb0f67d15cdd87c89ecd51c0541772a9b031b5283",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06a-project-storage-foundation.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "02"
+      ],
+      "currentHash": "7020fd83100bea7ce44f801a1bc43e6cbc8eb082bfbe73bfe33efc274e8896e1",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06aa-naming-file-safety.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "06"
+      ],
+      "currentHash": "eaf2cf28ed67691e258767ee62a5bd4632eb8141a1da3a5d35e813a9a7f4e62d",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06ab-editor-startup-skeleton.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "d4afebf3c6a9dedb041cf6a46519473c5c68996663ebe75de1d6fc2bfd7a3193",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06ac-document-opening.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "9714c409b7db2b0ebf5a9cce554c6e5a8022fab0154aad2b7e4cba75f190beb9",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06ad-overflow-labels.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "2ab677424c505da603e4033e5af99e19969c056fdd5fb08267c2539bfabe6668",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06b-workspace-restore-autosave.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "02"
+      ],
+      "currentHash": "024c3be47641ce58ae47033cc1d35b8b7bdfbe55802e0c275d2dcf2afe1e3a3c",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06c-workspace-library-settings.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "03"
+      ],
+      "currentHash": "10c91827cce272634af59166afd712d964affee3d609671c3ce75523e04cdd23",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06ca-library-transfers.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "7d27ff2cfb1d76bbea1a7dceebdefe83e7685b21bac5b05696401d73ef4fe6fb",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06d-editor-paste-settings.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "a2cc84bc360a0fbc684d0ddc50f51833be57261ef7c0ec4a28e5e8c253dafd08",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06e-storage-contracts.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "db912b433692834df2fb9d3bea2f59ea87714cc3ec1678fdb8f673f9d5f5f912",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06f-local-folder-adapter.js",
+      "status": "source-reviewed",
+      "batches": [
+        "02"
+      ],
+      "currentHash": "96cd439d9b424c226d48824bf31a9943cd4acacc46b7fd21ade8686957525803",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06g-project-repository.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "46199e6c9743b0c56f3609804138b8fa463dc41f65c932a77e1ad9195eb1c8c1",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06h-paragraph-model.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "c9e9230ff2d763f2c37a0e3dffc024f3f080bc5be35f9abe219416ec5d003546",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06i-working-store.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "1d6fcfc56edfcd6bac8b897e1e25bcb0ffa77bfb2356e3c5bc7028bcfda51df9",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06j-editor-working-copy.js",
+      "status": "source-reviewed",
+      "batches": [
+        "02"
+      ],
+      "currentHash": "e571f7f0afbba636e09510c980c5276f7acaa9ffd9c49510eb9e24133a824b40",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06k-sync-identity.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "ff68ef210609d774cf438d18b4436d37e3c8509186dfec926d39882ef7dcde47",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06l-remote-adapter.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "07"
+      ],
+      "currentHash": "d82168a42eeeba24fd95006c5dd801e761e23436a0c06caba672c490038d80f2",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06m-database-profiles.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "07"
+      ],
+      "currentHash": "e29c22d4156b1943cdee6ccff0993feacb9e5c97a203a152cb692271427d258d",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06n-remote-workspace.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "a86df83d4ccbacf660d598cda6ad8cce36d0317a296c52da767414609490124a",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06o-database-editor.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "07"
+      ],
+      "currentHash": "4f2b40ab824452b798963eb9b211f1016d97cd940a3791d16de162e9facb417e",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06p-database-panel.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "01"
+      ],
+      "currentHash": "71c1ece1d7e61d0e8519548ccbd2f3c4c9ee2315a26f5880efb620a02923d474",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06q-folder-sync.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "07"
+      ],
+      "currentHash": "791de7110a68bfe7ebad313363329bc846b339e28b290f3adc02aaf82a6790a2",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06r-linked-editor-status.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "e5ab23b472465b654e609a05e85ad31df182572aa0cb4f9c6b854c4174155e1c",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06s-project-session.js",
+      "status": "source-reviewed",
+      "batches": [
+        "03"
+      ],
+      "currentHash": "53524258f52382544bb657710bb278941ac2e70f0b578424c480d52ed7f2d79f",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06t-project-data.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "dcc55a6258eb230fc24fafd60ba682f50e28ad9d674007f601518eae68223d2e",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06u-linked-review-model.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "52ca36759b74b54130b1e836514f5c0db90bb379d9bbf93c9f003a895bcef441",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06v-linked-review.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "07"
+      ],
+      "currentHash": "c81a5b66defd6690238b80e5f4f1f2149eeb7c1cc7fc3596ba053064e51581e8",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06w-linked-review-panel.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "50e98e62fd0b455e26043b37bab7aa3f2b110f137331bfa1e3a2d70cccdaaf2e",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06w-project-tab-host.js",
+      "status": "source-reviewed",
+      "batches": [
+        "03"
+      ],
+      "currentHash": "c07d40870020c8155b7d726285731e4e90668725c90d1dd9f3fe4edb0bdac7e9",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06x-project-tabs.js",
+      "status": "source-reviewed",
+      "batches": [
+        "03"
+      ],
+      "currentHash": "0dca41e1c60b98568469ae6c9f1048249a87598cb0c06953e25ecfc8aa20c1bd",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06z-local-files-store.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "a9c852e1de266be632f8b64bce150d5e8596486a0b30eebe51bfc7a54baf8aee",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06za-local-file-project.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "9598d35dd7e3967669af0eaa1f4c9c9229c2237d0314212cc13b4c5740bef555",
+      "baselineState": "same"
+    },
+    {
+      "path": "assets/shared/js/06zb-local-markdown.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "4fb2e6ae3efff2ddad8c8d3abf4d3a366ad5ed9742bec508482108b093b8c5c5",
+      "baselineState": "same"
+    },
+    {
+      "path": "home.html",
+      "status": "partial/mentioned",
+      "batches": [
+        "01"
+      ],
+      "currentHash": "a9b3d38634fd84470f6edbd3cdaa969a33491be75851cfc3ea97955b4e805c26",
+      "baselineState": "same"
+    },
+    {
+      "path": "local-file-editor.html",
+      "status": "source-reviewed",
+      "batches": [
+        "01"
+      ],
+      "currentHash": "fffc8902fd25f79ab5b557aaa1453cc467ce7dbf16409825121375f48b1376d3",
+      "baselineState": "same"
+    },
+    {
+      "path": "news-article-editor.html",
+      "status": "partial/mentioned",
+      "batches": [
+        "01"
+      ],
+      "currentHash": "f33eacae8a6472e676646ad83eba279dfe3953788efaf22cb4b7f12879f826f1",
+      "baselineState": "same"
+    },
+    {
+      "path": "project-details.html",
+      "status": "partial/mentioned",
+      "batches": [
+        "01",
+        "05"
+      ],
+      "currentHash": "a79d5246617ebdec57ad82bea1f5c5b739b43e5ada348317ffa49f0cc14bf533",
+      "baselineState": "same"
+    },
+    {
+      "path": "scripts/extract_naming_contexts.mjs",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "65b57c178106c1735d76183a705d652176dd138ac18d971bdd7903b51f33c588",
+      "baselineState": "same"
+    },
+    {
+      "path": "scripts/refinement-inventory.mjs",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "4d38a4d9f1e033d5f2233b09a18a2449b4daf03b39b19fd072a32013dc4b2e8f",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/migrations/001_storage.sql",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "3a155799388e11caff11e8177e2ee2f1b615f0d2b1722b9407c64466047e0e6e",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/migrations/002_staged_batches.sql",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "b0a7a7c86521f2a2a19b76447cc0103001115133c6a8b52243985f31758bda65",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/migrations/003_owner_workspaces.sql",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "64a6c87d30cebcdb1847c7320e6d7391ef3bc707d0fe4100523409cef643c717",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/migrations/004_render_summaries.sql",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "07501b7072a40b0b43d20538c9f5f9c0c88a12de384810827c1c4c0463638626",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/migrations/005_cloud_accounts.sql",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "78fea2483fb58e067489bc66b58a6bf15dd4ddd876b698864258a098bcb170a6",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/migrations/006_workspace_folder.sql",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "d4dc5c0a8ee7a1289a14b3a4faf67508b04b0a62a0320f3e87742285c344b6f5",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/migrations/007_external_projects.sql",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "183374d7ca18ef657f0942a7cc33a0cdd0ed67872f8d19c992650fd8a28ce16d",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/migrations/008_cloud_administration.sql",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "c3e930b728604a25d88aa9c0a04587ce03e145752278289079adabce6bdafecf",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/migrations/009_project_sessions.sql",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "b1b23fb8f57c67d737381f8f58900b3995080a9ad87825b9414e7f53f53dede5",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/migrations/010_account_recent_projects.sql",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "93d251d803b964d4447618dae69a0ec4f051504c3fb189da715c6ce93017066c",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/migrations/011_project_link_modes.sql",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "17e6b5a114aa9ed41a7fbb2c454f10f05249360e45d85e2236b9fd457928db33",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/scripts/verify-postgres.mjs",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "a739996211c086a547f4c8e4f99dd6d0fbfc200f895186d95f9b2119a73a8e73",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/src/cloud-administration.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "07"
+      ],
+      "currentHash": "a3b9b26445bec39dfb8def6a4504d6834b323d63d1da0bba96f3e9f533aaf02e",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/src/db.js",
+      "status": "source-reviewed",
+      "batches": [
+        "01"
+      ],
+      "currentHash": "1cd69f40bf387eded0d3aacb31a1104f95881c730259c37b256ab9476636a506",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/src/http.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "01",
+        "07"
+      ],
+      "currentHash": "8807fd244b586fc7299fba1666f38220659b3b669746051feb3408924ad46ce9",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/src/lan.js",
+      "status": "source-reviewed",
+      "batches": [
+        "01"
+      ],
+      "currentHash": "8deafeaae40a1f4e690831b0da9ca2864a5320b45d9f0766cdce43b181e82cfe",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/src/migrate.js",
+      "status": "source-reviewed",
+      "batches": [
+        "01"
+      ],
+      "currentHash": "e678068de6190a824a30054324f64d107b6ac9eb529fb6e25dbae67bace623ed",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/src/project-links.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "64c8ab9aee7ef236e1b166ad5dc0d31fd8cc8cd406668a144da0b59b7f1cb7ac",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/src/project-sessions.js",
+      "status": "source-reviewed",
+      "batches": [
+        "07"
+      ],
+      "currentHash": "5e78b665be20dc8a0e1d351f275e2167929c3cad88deab44f3fb76403c52fa47",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/src/recent-projects.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "12477326b7ccdf43964914e4dd9f86df169e9a8ae7fa4d8b21c016a4575c1c94",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/src/staging.js",
+      "status": "source-reviewed",
+      "batches": [
+        "07"
+      ],
+      "currentHash": "8fd94be02bea170271040ffc39ff4f2ca01719c520baccbe2bfbb3e0b52ba500",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/src/start.js",
+      "status": "source-reviewed",
+      "batches": [
+        "01"
+      ],
+      "currentHash": "cd170f4c290e436200d75da12631ce6e95396e3edaf1c80c3e67d93d79148c7f",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/src/storage.js",
+      "status": "partial/mentioned",
+      "batches": [
+        "07"
+      ],
+      "currentHash": "78fc719e10cda6607360c3e90abf062c59837b5a734a16d451c283269048ea29",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/src/validation.js",
+      "status": "unreviewed",
+      "batches": [],
+      "currentHash": "ecedf5c8d0b85a2c4d76d088cc4b698b70388dd6e16d0e27b88749cff0c7f268",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/tests/folder-complete-data.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "f895f9d9c4844dea231fe21878bcc6737e39bd3f73ef6981cc03f4140da29963",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/tests/limits.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "01",
+        "07"
+      ],
+      "currentHash": "5479371803a1644e6ef820947283e22d3373673913227018eeb45c9731ef2b54",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/tests/project-links.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "07"
+      ],
+      "currentHash": "1d9196ad257d18c4fd839415d5e8d664298f572a1c18bcff0c2e85ab66c4e16b",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/tests/recent-projects.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "03",
+        "07"
+      ],
+      "currentHash": "9167496d4d44e6be22b5d460914a9737c56e7d7c5e169afa91ef124d6f3f8e2f",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/tests/remote-client.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "3d7f56deeb2d142951afb7b442d571bc9a696d0467199fb728836e0af154597a",
+      "baselineState": "same"
+    },
+    {
+      "path": "server/tests/storage-api.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "362c68b50e6f512545fd5b707f6cf5e86dd2735a1b880a7d5111774852a0d4db",
+      "baselineState": "same"
+    },
+    {
+      "path": "story-novel-focus-editor.html",
+      "status": "source-reviewed",
+      "batches": [
+        "01"
+      ],
+      "currentHash": "d66af96776a99cef8ef04af2efab6423c6037a4dddfc6cdf7c9d33f7c6c0a5ce",
+      "baselineState": "same"
+    },
+    {
+      "path": "story-novel-project-editor.html",
+      "status": "partial/mentioned",
+      "batches": [
+        "01"
+      ],
+      "currentHash": "78da9c35d73da295fe3e7b5c7cef8bfe2e86f85b905cf04c17378da7acf63e18",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/account-recent-projects.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "03"
+      ],
+      "currentHash": "ddd5f401f4a02f2a874a6b559cac01858d3921146dc3faf66694987f13f09d40",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/build-local-markdown-browser.cjs",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "ed97240e7dbf0d6b5d2bb7dbe779f7e52e4290fce65bad0ef0038ca7b4c32333",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/build-storage-browser-harness.cjs",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "0b9f5ccac77de30fa8d9bc1d77fa9c9ec075fd72b047fcd8af4e25d26a18a89c",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/cloud-batch-promotion.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "06"
+      ],
+      "currentHash": "8088d87f0be69e485bd4b32f4b76982a9595f14595f65c6e315958c0969b878d",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/cloud-home-visibility.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "08"
+      ],
+      "currentHash": "b4ce97b4d9cc16c8c4f7bc4f969d2d2906abb46dcc51578d9e47f42e9c27a44a",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/cloud-merge-performance.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "de268f230ef784b6a0cc8cdb2122cfb6be395efe77eb23f24de600be02b4c749",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/database-profile-resume.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "07"
+      ],
+      "currentHash": "23339db995cef184c332ece1505b8c17f89b65960144f6c79d4a00c907c95967",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/document-opening.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "8416cfda14dab87a987f63d5896c26fb924a356bc1dea3e543d29d374bcb7da0",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/draft-batch-promotion.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "06"
+      ],
+      "currentHash": "209e68ebe4b16d732b4fce4e34dbab5eac216b671ecc2072f24f0229ed6d09fd",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/draft-merge-safety.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "06"
+      ],
+      "currentHash": "b573fabd8625560c7b3fe6ce399b8606ead2ee6c0fe531d8c41feaa4c6ddc572",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/draft-operation-progress.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "06"
+      ],
+      "currentHash": "e890592e2887d631d95c740aec2ae572a0074ff2c07c06d4105e5aa797db4343",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/editor-startup-failure.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "01"
+      ],
+      "currentHash": "5a1c76b966cb4cb844f60a968d833355b04c5b8a1b2cd2237b4860ab223e7faa",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/editor-startup-skeleton.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "01",
+        "04"
+      ],
+      "currentHash": "0e9dfd3a80f48a6ef6df3dd720c6a8f6af89a7dfc7688222ac7d25aef03970f0",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/editor-working-copy.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "02",
+        "04"
+      ],
+      "currentHash": "95eaf297eed85782b374f6009f97b1c6bc62243ce10d6d4ccec90c472e166b89",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/fixtures/local-markdown-browser.html",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "bb2b2b769c78060e172843e144571571ccdb32bea6ba9d164789bb2d901b2014",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/folder-sync-performance.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "07"
+      ],
+      "currentHash": "74c04fd875eed92458939aec4b873e4b6a62dd491c60f934d65fb78b9b267d9e",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/folder-upload-selection.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "88fff78d5a8a3ee014b6ea2c14b2bbe010ad857e4b4d31212c6aac8626ac1c8d",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/hindi-dependent-input.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "04"
+      ],
+      "currentHash": "1c8b1f586a02c0827da123284ae6f7921fe06329b51fa31806ddd253a99f08eb",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/library-link-disconnect.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "27af8147fd9e0fed93aaa70dcb2c1298a3a96991d9cdd6d065951326bce7904f",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/library-transfers.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "787388957ac67b7bf4af24df1c7c3b9f1283409ac674e3c2eb79a244606065db",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/linked-editor-status.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "5a22ae3fc8ac1785fe24325af429ad5ced7cb345887eacb6c0d1168c3350a9f8",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/linked-folder-cloud-only.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "6a819d8aa61423fbeab2fa23a8663af6c23f28d0ec57134cb70dcf816ea38354",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/linked-project-navigation.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "03"
+      ],
+      "currentHash": "fbb3ea2c891b2c83cd81f54540f5d91450ce8db3b749070a3127d75ce71a8188",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/linked-review-gate.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "07"
+      ],
+      "currentHash": "f23ae565c485a31c1543d6abf8c7dba2bf852d0f8b551f34b038e33f3b7fdbd9",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/linked-review-model.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "07"
+      ],
+      "currentHash": "0bdd524097005d37797e5e8834d2bedea97f708075ca6f1b7a2a98a6edf7806d",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/linked-review-verification.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "07"
+      ],
+      "currentHash": "37223366fbac99bef5c4bbb21d29b8ca897962a3ec1df9c2578725e86b95e029",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/local-account-selection.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "03"
+      ],
+      "currentHash": "e41a86c87ef25b2883a297c06a0a3a807b6e3792c77b7767532f531d4a30475a",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/local-file-opening.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "08"
+      ],
+      "currentHash": "b408895a8450dd9a59f2801ca7008965ff74106c9e62efe65bedddaa83d93178",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/local-file-removal.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "5da6b4dbc690163d77de745fd228a4561c6fb358288bbff55d9dfa1d8a942dfe",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/local-file-word-count.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "04"
+      ],
+      "currentHash": "d520855178cb72879df0566cdf9aa8926bdaf58790f5522c6a15fb8c1ac2e05a",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/local-files.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "b712be1bc9e6bc3165b76d54d8a2f4654b64805defe619f664b86979b66540ab",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/local-folder-adapter.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "02"
+      ],
+      "currentHash": "ead133af546a6f21faf31744c89e0675f6c4d03831e9eaae2ead58b2015d3fdb",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/local-markdown.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "d2df47271247a38b7959ff80ada7841603da079e834d7adbb00a9656fb9b7ab9",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/merge-snapshot-options.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "06"
+      ],
+      "currentHash": "342691002e9fea792c622823def7374cee6f0b483cd5b1d1d2c7759a73e3800f",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/naming-category-normalization.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "05"
+      ],
+      "currentHash": "1b968260fa1a603b13355560bcc8f39d8a7748763e9a8584ccffdb21d6f7c32d",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/naming-scan-execution.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "05"
+      ],
+      "currentHash": "20d134ce1289ef6264afff7f87b686f46d0de725c9dc9939c0f47e23ccb1ae8a",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/naming-scoped-scan.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "05"
+      ],
+      "currentHash": "031d4cf068fb9d540b30ecf817716ad2c01a066e8ea1444b5189aa3bf094ce18",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/paragraph-model.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "04"
+      ],
+      "currentHash": "29268264863008152091b0316f33f5f99df4ed7f32496e6ae8db713b77c82b4b",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/part-details-action-height.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "05",
+        "08"
+      ],
+      "currentHash": "98fc8084c9458bc9fd373f90f363c8601ecc0f220aec7d9eb424d4d134e22784",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/profile-workspace-unlink.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "07"
+      ],
+      "currentHash": "0484197e4b6d1e8bf453506653b60e7aa918979422ac12d9c89e37c028eef92d",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/project-data.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "23aee8527fd4a87ed67a2f470fc10f98acdacafa40a63474d85e342c5bac33f0",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/project-handle-storage.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "02"
+      ],
+      "currentHash": "14c1754217d05103bc1a9ed191e8afb846424d7ceccbd631ddabd77bd92054d5",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/project-library-actions.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "03"
+      ],
+      "currentHash": "c84a5ada969869b61311e7e0570f285a0cc32f0f19ea6a0222794a29de5c16fa",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/project-library-groups.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "03"
+      ],
+      "currentHash": "064f5a80c1675348cbce90856baecdd394b105650cdc6853d430f1e8774fe0d9",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/project-library.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "03"
+      ],
+      "currentHash": "90c74f8ef5f94ff9f00a462c6cdfc5ddfdb4ffa9f0c01001dba1f00912c72dba",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/project-repository.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "fffd17de67f2b98246d3057836d9a238dd3ebc25b9077012c2aaea5345b66e70",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/project-session.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "03"
+      ],
+      "currentHash": "dd233ea8e3ddec89f1def7730a9a683c1d8a93609ebd0be0e2654340c71702ea",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/project-startup-restore.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "01",
+        "02"
+      ],
+      "currentHash": "33c1311f4661b7d2acdbbc243ac7e6141bb9450545c89b3a1a8d3d550878d968",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/project-tabs.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "03",
+        "08"
+      ],
+      "currentHash": "9cee1bffac35a42239102fc5b875915e9c0f38bece1d5eadec60849d75331b7a",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/remote-adapter.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "07"
+      ],
+      "currentHash": "0a20a95630ec80c18766519094247009438e1f4cae989e4795f032d3fda850e8",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/remote-ordering.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "350439cecbf4c3359fa761feca68b954d2ec7bcd674ea3810a9e64f5e5663814",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/run-storage-browser-test.cjs",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "edfb5d2541da4b4b0496e6173e30882ed51cf6ac1cf22fd2e7fd62069379dd4b",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/storage-contracts.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "02"
+      ],
+      "currentHash": "4bb73b4999c76c03376065f9a234be135ed15775c75a8edf053d6b4d1560ff97",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/storage-integration.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [
+        "02"
+      ],
+      "currentHash": "9cd035afccf95538b47173cf2fe7de00c1f42d229641a0ee9b9563aaf4db6211",
+      "baselineState": "same"
+    },
+    {
+      "path": "tests/workspace-folder-selection.test.js",
+      "status": "test-source-unreviewed",
+      "batches": [],
+      "currentHash": "0825c9f4230dbdfe02b6fb9eccd5c381102b1fc0de168bfc1cf83b8de14be979",
+      "baselineState": "same"
+    }
+  ],
+  "supplements": [
+    "server/package.json",
+    "server/package-lock.json",
+    "server/compose.yaml",
+    "scripts/refinement-batch01.mjs",
+    "scripts/refinement-batch02.mjs",
+    "scripts/refinement-batch03.mjs",
+    "scripts/refinement-batch04.mjs",
+    "scripts/refinement-batch05.mjs",
+    "scripts/refinement-batch06.mjs",
+    "scripts/refinement-batch07.mjs",
+    "scripts/refinement-batch08.mjs",
+    "scripts/refinement-coverage.mjs",
+    "scripts/refinement-inventory.mjs"
+  ],
+  "findings": [
+    {
+      "id": "B01-R3-01",
+      "title": "startup docs वर्तमान architecture से पीछे हैं",
+      "batch": "01"
+    },
+    {
+      "id": "B01-R3-02",
+      "title": "origin hostname और whitespace पर निर्भर configuration",
+      "batch": "01"
+    },
+    {
+      "id": "B01-R3-03",
+      "title": "valid JSON `null` login पर 500",
+      "batch": "01"
+    },
+    {
+      "id": "B01-R3-04",
+      "title": "schema readiness में केवल maximum version",
+      "batch": "01"
+    },
+    {
+      "id": "B01-R3-05",
+      "title": "listen failures पर database cleanup स्पष्ट नहीं",
+      "batch": "01"
+    },
+    {
+      "id": "B01-R3-06",
+      "title": "CLI/configuration के दो अलग env flows",
+      "batch": "01"
+    },
+    {
+      "id": "B01-R1-01",
+      "title": "हटाने के लिए कोई सुरक्षित candidate मंजूर नहीं",
+      "batch": "01"
+    },
+    {
+      "id": "B01-R2-01",
+      "title": "credential hashing consolidation की सीमा",
+      "batch": "01"
+    },
+    {
+      "id": "B01-R3-07",
+      "title": "Home boot में बाद की स्वतंत्र operations क्रमबद्ध हैं",
+      "batch": "01"
+    },
+    {
+      "id": "B02-R3-01",
+      "title": "failed draft metadata read पर rewrite",
+      "batch": "02"
+    },
+    {
+      "id": "B02-R3-02",
+      "title": "handle deletion lifecycle अधूरा",
+      "batch": "02"
+    },
+    {
+      "id": "B02-R3-03",
+      "title": "numeric settings में null fallback को bypass करता है",
+      "batch": "02"
+    },
+    {
+      "id": "B02-R3-04",
+      "title": "import/promote conclusion scope में identity collision संभव",
+      "batch": "02"
+    },
+    {
+      "id": "B02-R3-05",
+      "title": "settings save atomic नहीं है",
+      "batch": "02"
+    },
+    {
+      "id": "B02-R3-06",
+      "title": "manifest disk/cache/runtime success boundaries अलग हैं",
+      "batch": "02"
+    },
+    {
+      "id": "B02-R2-01",
+      "title": "file writer fallback का cleanup contract अलग",
+      "batch": "02"
+    },
+    {
+      "id": "B02-R2-02",
+      "title": "formatting/settings persistence की कई परतें",
+      "batch": "02"
+    },
+    {
+      "id": "B02-R1-01",
+      "title": "कोई सुरक्षित deletion नहीं",
+      "batch": "02"
+    },
+    {
+      "id": "B03-R3-01",
+      "title": "move/delete guard sibling editor नहीं देखता",
+      "batch": "03"
+    },
+    {
+      "id": "B03-R3-02",
+      "title": "malformed saved tabs startup तोड़ सकते हैं",
+      "batch": "03"
+    },
+    {
+      "id": "B03-R3-03",
+      "title": "borrowed lease heartbeat loss का immediate notification नहीं",
+      "batch": "03"
+    },
+    {
+      "id": "B03-R3-04",
+      "title": "local identity check open queue रोक सकता है",
+      "batch": "03"
+    },
+    {
+      "id": "B03-R3-05",
+      "title": "pending recents payload validation असमान",
+      "batch": "03"
+    },
+    {
+      "id": "B03-R2-01",
+      "title": "project identity APIs के लिए साझा contract चाहिए",
+      "batch": "03"
+    },
+    {
+      "id": "B03-R1-01",
+      "title": "deletion का कोई सुरक्षित candidate नहीं",
+      "batch": "03"
+    },
+    {
+      "id": "B04-R3-01",
+      "title": "NFC normalization के बाद caret का पुराना UTF-16 offset",
+      "batch": "04"
+    },
+    {
+      "id": "B04-R3-02",
+      "title": "delayed composition completion में document identity guard नहीं",
+      "batch": "04"
+    },
+    {
+      "id": "B04-R3-03",
+      "title": "failed undo/redo restore पर index rollback नहीं",
+      "batch": "04"
+    },
+    {
+      "id": "B04-R3-04",
+      "title": "worker entity decoder invalid Unicode scalar पर task fail करता है",
+      "batch": "04"
+    },
+    {
+      "id": "B04-R3-05",
+      "title": "synchronous postMessage failure की pending cleanup delayed",
+      "batch": "04"
+    },
+    {
+      "id": "B04-R3-06",
+      "title": "save flush में await के बाद ownership follow-up आवश्यक",
+      "batch": "04"
+    },
+    {
+      "id": "B04-R2-01",
+      "title": "text conversion और fallback parity",
+      "batch": "04"
+    },
+    {
+      "id": "B04-R1-01",
+      "title": "कोई removal मंजूर नहीं",
+      "batch": "04"
+    },
+    {
+      "id": "B05-R3-01",
+      "title": "project-details fact edits का dedicated writer उपलब्ध नहीं",
+      "batch": "05"
+    },
+    {
+      "id": "B05-R3-02",
+      "title": "mentions cache content/name freshness नहीं जाँचता",
+      "batch": "05"
+    },
+    {
+      "id": "B05-R3-03",
+      "title": "Names/Facts refresh पुराने in-memory documents से scan करता है",
+      "batch": "05"
+    },
+    {
+      "id": "B05-R3-04",
+      "title": "canonical Unicode equivalence matcher में नहीं",
+      "batch": "05"
+    },
+    {
+      "id": "B05-R3-05",
+      "title": "optional scan-memory open failure के बाद retry नहीं",
+      "batch": "05"
+    },
+    {
+      "id": "B05-R2-01",
+      "title": "details और naming matcher के semantics अलग",
+      "batch": "05"
+    },
+    {
+      "id": "B05-R3-06",
+      "title": "source guard local folder identity नहीं पकड़ता, caller guard बचाव करता है",
+      "batch": "05"
+    },
+    {
+      "id": "B05-R1-01",
+      "title": "कोई safe removal candidate मंजूर नहीं",
+      "batch": "05"
+    },
+    {
+      "id": "B06-R3-01",
+      "title": "raw import में source project ownership guard नहीं",
+      "batch": "06"
+    },
+    {
+      "id": "B06-R3-02",
+      "title": "raw import partial durable failure को पूर्ण rollback की तरह ले सकता है",
+      "batch": "06"
+    },
+    {
+      "id": "B06-R3-03",
+      "title": "DOCX ZIP local header bounds validation अधूरी",
+      "batch": "06"
+    },
+    {
+      "id": "B06-R3-04",
+      "title": "DOCX expansion पर explicit size budget नहीं",
+      "batch": "06"
+    },
+    {
+      "id": "B06-R3-05",
+      "title": "split boundary punctuation को अगले भाग में छोड़ सकती है",
+      "batch": "06"
+    },
+    {
+      "id": "B06-R3-06",
+      "title": "promotion journal प्रारंभिक write failure recovery अस्पष्ट",
+      "batch": "06"
+    },
+    {
+      "id": "B06-R2-01",
+      "title": "simple/advanced/cloud import commit contracts अलग",
+      "batch": "06"
+    },
+    {
+      "id": "B06-R1-01",
+      "title": "removal मंजूर नहीं",
+      "batch": "06"
+    },
+    {
+      "id": "B07-R3-01",
+      "title": "blocked project पर shared authorization guard नहीं",
+      "batch": "07"
+    },
+    {
+      "id": "B07-R3-02",
+      "title": "managed account record गायब हो तो existing session allowed",
+      "batch": "07"
+    },
+    {
+      "id": "B07-R3-03",
+      "title": "invalid server JSON shape HTTP error को network failure बनाती है",
+      "batch": "07"
+    },
+    {
+      "id": "B07-R3-04",
+      "title": "malformed profile row whole list रोकता है",
+      "batch": "07"
+    },
+    {
+      "id": "B07-R3-05",
+      "title": "staging commit दो transaction boundaries में है",
+      "batch": "07"
+    },
+    {
+      "id": "B07-R3-06",
+      "title": "linked recovery identity केवल projectId से validate",
+      "batch": "07"
+    },
+    {
+      "id": "B07-R2-01",
+      "title": "duplicate transactions/identity helpers intentional contexts में हैं",
+      "batch": "07"
+    },
+    {
+      "id": "B07-R1-01",
+      "title": "safe removal मंजूर नहीं",
+      "batch": "07"
+    },
+    {
+      "id": "B08-R3-01",
+      "title": "AI overview cached projects का डेटा मिला सकता है",
+      "batch": "08"
+    },
+    {
+      "id": "B08-R3-02",
+      "title": "AI audit परिणाम hard-coded simulation हैं",
+      "batch": "08"
+    },
+    {
+      "id": "B08-R3-03",
+      "title": "News local-folder save failure को cloud-pending बताता है",
+      "batch": "08"
+    },
+    {
+      "id": "B08-R3-04",
+      "title": "News workspace read errors missing data जैसा fallback देते हैं",
+      "batch": "08"
+    },
+    {
+      "id": "B08-R2-01",
+      "title": "CSS duplicate fallbacks और cascade intentional हैं",
+      "batch": "08"
+    },
+    {
+      "id": "B08-R3-05",
+      "title": "CSS/browser regression coverage सीमित है",
+      "batch": "08"
+    },
+    {
+      "id": "B08-R1-01",
+      "title": "कोई safe deletion मंजूर नहीं",
+      "batch": "08"
+    }
+  ]
+}

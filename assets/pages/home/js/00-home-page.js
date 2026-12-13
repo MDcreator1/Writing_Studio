@@ -197,16 +197,23 @@ async function initHome() {
   if (typeof selectHomeOverview === 'function') selectHomeOverview('story');
 
   try {
-    await restoreHomeWorkspaceHandle();
     await window.LmDatabasePanel?.restoreHomeCloud();
-    if(typeof warmLocalExternalLibrary==='function')warmLocalExternalLibrary();
+    if(window.LmDatabasePanel?.homeConnection()){
+      await window.LmLibraryTransfer?.resumeUpload();
+    }else{
+      await restoreHomeWorkspaceHandle();
+      if(workspaceDirectoryHandle){
+        window.setLocalProjectSession?.(true);
+        window.warmLocalExternalLibrary?.();
+      }
+    }
   } catch (error) {
-    console.warn('Workspace restore failed:', error);
+    console.warn('Library restore failed:', error);
   } finally {
     window.LmDatabasePanel?.updateHomeStorage();
   }
-  await window.LmLibraryTransfer?.resumeUpload();
-  await window.LmLocalFileProject?.importLegacy();
+  try { await window.LmLocalFileProject?.importLegacy(); }
+  catch (error) { console.warn('Local file import restore failed:', error); }
 }
 
 window.addEventListener('DOMContentLoaded', initHome);

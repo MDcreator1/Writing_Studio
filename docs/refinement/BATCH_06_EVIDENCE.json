@@ -1,0 +1,56 @@
+{
+  "generatedAt": "2026-12-10T11:08:36.118Z",
+  "isolation": "VM byte arrays/split helpers; no user data or live application mutations",
+  "snapshot": [
+    {
+      "path": "assets/pages/story-novel-project-editor/js/05-advanced-draft-promote.js",
+      "sha256": "1b21117b710c06a512076bbc23e0889284e61ff4341dedef74d83820cc2c6cdd"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/05a-advanced-import-splitting.js",
+      "sha256": "455f8943dc73c0f249b60dfcf577a649ad3798e02572502434041e385f206227"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/05b-text-import-progress.js",
+      "sha256": "57b960dcfb9d68c808c6515137bc5f792126ccb9f075e50acefa573019901fc5"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/06-text-import.js",
+      "sha256": "9d39709c927578cb00e7540fcf8da3a9f6002e898d311bdbf53e5842823b6e5f"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/01i-draft-promote-smart-clipboard.js",
+      "sha256": "cad3b22f8f4d8edef06670648c2b7c89edb5b6cef2a69f46360266979228cd32"
+    },
+    {
+      "path": "assets/shared/js/06aa-naming-file-safety.js",
+      "sha256": "eaf2cf28ed67691e258767ee62a5bd4632eb8141a1da3a5d35e813a9a7f4e62d"
+    }
+  ],
+  "probes": [
+    {
+      "name": "malformed ZIP local header offset",
+      "threw": true,
+      "error": "RangeError",
+      "message": "Offset is outside the bounds of the DataView"
+    },
+    {
+      "name": "split reconstruction punctuation boundary",
+      "source": "one, two three four",
+      "result": {
+        "parts": [
+          "one",
+          ", two",
+          "three",
+          "four"
+        ],
+        "remainderText": ""
+      }
+    },
+    {
+      "name": "raw import source ownership static guards",
+      "checksProjectIdentity": false,
+      "fileReadUsesStateIdentity": true
+    }
+  ]
+}

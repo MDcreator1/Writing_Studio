@@ -29,7 +29,12 @@
     // Hidden retained tabs cannot paint yet. Their DOM can still finish loading
     // before activation; waiting for animation frames here would deadlock boot.
     if(root.frameElement?.hidden||document.hidden)root.setTimeout(resolve,0);
-    else root.requestAnimationFrame(()=>root.requestAnimationFrame(resolve));
+    else {
+      // The frame can be hidden between these two paints during tab restore.
+      // A paused animation frame must never hold editor readiness indefinitely.
+      const fallback=root.setTimeout(resolve,100);
+      root.requestAnimationFrame(()=>root.requestAnimationFrame(()=>{root.clearTimeout(fallback);resolve();}));
+    }
   });}
   root.LmEditorStartup=Object.freeze({ready,complete,finishTabs,failure,afterPaint,waitingForTabs:()=>holding,hasSavedProjects:()=>hasSavedProjects});
 })(window);

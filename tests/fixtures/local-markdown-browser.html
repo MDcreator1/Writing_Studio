@@ -1,0 +1,327 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/assets/shared/css/00-base.css"><link rel="stylesheet" href="/assets/shared/css/local-file-project.css">
+<pre id="result">RUNNING</pre><div id="editor-wrap" style="position:fixed;inset:60px 0 0"><div id="editor" contenteditable="true" style="height:100%;overflow:auto;white-space:pre-wrap"></div></div>
+<script>
+let projectDirectoryHandle=null,currentDraft=null,workspaceDirectoryHandle=null;
+const normalizeDraft=value=>value,createDefaultDraft=()=>({}),projectTypeFolderName=()=> 'Novels',createProjectManifest=title=>({title,type:'novel',chapters:[],parts:[]}),normalizeNamingData=()=>({schemaVersion:2,categories:[],entries:[]}),activeEditorDocument=()=>currentDraft;
+const getCleanEditorText=()=>window.LmLocalMarkdown?.previewText()??document.getElementById('editor').textContent;
+const getCleanEditorHTML=()=>window.LmLocalMarkdown?.previewHTML()??document.getElementById('editor').innerHTML;
+Object.assign(window,{normalizeDraft,createDefaultDraft,projectTypeFolderName,createProjectManifest,normalizeNamingData});
+const notices=[];window.showMiniReminder=message=>notices.push(message);
+</script>
+<script src="/assets/shared/js/06z-local-files-store.js"></script><script src="/assets/shared/js/06za-local-file-project.js"></script><script src="/assets/shared/js/06zb-local-markdown.js"></script>
+<script>
+(async()=>{
+ const results=[],storage=await navigator.storage.getDirectory();
+ window.__testStage='Markdown startup';
+ // OPFS test handles do not need native permission prompts.
+ if(!FileSystemHandle.prototype.queryPermission)FileSystemHandle.prototype.queryPermission=async()=> 'granted';
+ workspaceDirectoryHandle=await storage.getDirectoryHandle('markdown-workspace',{create:true});
+ const native=await workspaceDirectoryHandle.getFileHandle('story.md',{create:true});
+ const source='# कहानी\n\n**वीर** और *राजा*\n\n- पहला\n- दूसरा\n\n> टिप्पणी\n\n<div><strong>HTML title</strong></div>\n\n<script>window.__badMd=1<\/script>\n<img src="https://example.com/tracker" onerror="window.__badMd=2">\n<a href="javascript:alert(1)" onclick="alert(1)">Unsafe</a>\n\n```html\n<b>literal code</b>\n```\n'.replaceAll('\\n','\n');
+ const write=async(handle,value)=>{const writer=await handle.createWritable();await writer.write(value);await writer.close();};
+ await write(native,LmLocalFiles.encode(source,{encoding:'utf-8',bom:true,newline:'\r\n'}));
+ const project=await LmLocalFileProject.createOrOpen(workspaceDirectoryHandle,native,window);
+ projectDirectoryHandle=project.handle;await LmLocalFileProject.prepare(projectDirectoryHandle);
+ const rows=await LmLocalFiles.json(projectDirectoryHandle,'Story_Drafts.json');currentDraft=rows.drafts[0];
+ const ref=await LmLocalFileProject.resolveFile(currentDraft.contentPath),text=await LmLocalFileProject.readReference(ref);
+ document.getElementById('editor').textContent=text;
+ if(text!==source||LmLocalFileProject.currentFile().name!=='story.md')throw Error('Markdown was not opened through the original file project');
+ window.saveCurrentProject=()=>LmLocalFileProject.writeReference(ref,getCleanEditorText());
+ LmLocalMarkdown.sync();
+ if(!document.querySelector('.local-markdown-toolbar')||getComputedStyle(document.getElementById('editor')).visibility!=='visible')throw Error('Markdown Source was not the default view');
+ document.querySelector('[data-md-view="preview"]').click();
+ const preview=document.querySelector('.local-markdown-preview');
+ if(preview.hidden||!preview.querySelector('h1')||preview.querySelector('h1').textContent!=='कहानी'||!preview.querySelector('strong')||!preview.querySelector('li')||!preview.querySelector('blockquote'))throw Error('Markdown formatting is absent in preview');
+ if(preview.querySelector('script,iframe,style,[onclick],[onerror]')||window.__badMd||preview.querySelector('a[href^="javascript:"]'))throw Error('Unsafe Markdown HTML was not contained');
+ if(getCleanEditorText()!==source)throw Error('Preview modified the source');
+ if(document.querySelector('.local-markdown-toolbar [data-md-save]'))throw Error('Duplicate Markdown Save File button remains');
+ await saveCurrentProject();
+ if((await LmLocalFiles.readText(native)).text!==source)throw Error('Saving the preview rewrote Markdown syntax');
+ results.push('PASS native Markdown file / existing Local File Project / read-only preview / safe HTML / exact source save');
+ document.querySelector('[data-md-view="source"]').click();document.getElementById('editor').textContent=source+'\n## Edited\nNew **source**';
+ const edited=getCleanEditorText();await saveCurrentProject();
+ const saved=await LmLocalFiles.readText(native);if(saved.text!==edited||!saved.bom||saved.newline!=='\r\n')throw Error('Markdown save lost edits, BOM or line endings');
+ results.push('PASS Markdown edits persisted to original .md with BOM and CRLF');
+ const nl=String.fromCharCode(10),longMarkdown='# Paged preview'+nl+nl+('**वीर** ने कहानी लिखी। '+('रवि और राजा का नया अध्याय। '.repeat(450)))+nl+nl+Array.from({length:35},(_,i)=>'## Section '+i+nl+nl+('Paragraph '+i+' content. ').repeat(30)).join(nl+nl);
+ document.getElementById('editor').textContent=longMarkdown;LmLocalMarkdown.setView(true);
+ const waitPages=async()=>{await document.fonts.ready;for(let i=0;i<1200;i++){if(!document.querySelector('.local-markdown-preview')?.hasAttribute('aria-busy')){await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(!document.querySelector('.local-markdown-preview')?.hasAttribute('aria-busy'))return;}await new Promise(r=>setTimeout(r,10));}throw Error('Preview pagination did not settle');};
+ await waitPages();
+ window.__testStage='Preview zoom controls';
+ const paged=document.querySelector('.local-markdown-preview'),actualEditor=document.getElementById('editor');
+ if(paged.parentElement!==actualEditor||actualEditor.getAttribute('contenteditable')!=='false')throw Error('Paged preview is not read-only inside the actual editor');
+ for(const type of ['beforeinput','paste','drop']){const event=new Event(type,{bubbles:true,cancelable:true});paged.dispatchEvent(event);if(!event.defaultPrevented)throw Error('Preview allows '+type+' mutations');}
+ if(paged.querySelectorAll('.local-markdown-page').length<3)throw Error('Long Markdown was not paginated');
+ const previewControls=document.querySelector('.local-markdown-preview-controls'),pageCounter=previewControls.querySelector('.local-markdown-page-count');
+ if(document.querySelector('.local-markdown-toolbar .local-markdown-page-count')||previewControls.hidden)throw Error('Page counter should be in the zoom panel');
+ if(!previewControls.contains(document.querySelector('[aria-label="Preview orientation"]'))||!previewControls.contains(document.querySelector('[aria-label="Preview page size"]'))||previewControls.getBoundingClientRect().top>=document.querySelector('.local-markdown-toolbar').getBoundingClientRect().top)throw Error('Preview controls should be above the bottom Source/Preview panel');
+ const pageTotal=paged.querySelectorAll('.local-markdown-page').length,originalWidth=paged.querySelector('.local-markdown-page').getBoundingClientRect().width;
+ const zoomIn=previewControls.querySelector('[data-md-zoom="in"]'),zoomOut=previewControls.querySelector('[data-md-zoom="out"]');
+ zoomIn.click();await new Promise(requestAnimationFrame);
+ if(Math.abs(paged.querySelector('.local-markdown-page').getBoundingClientRect().width/originalWidth-1.1)>.02||paged.querySelectorAll('.local-markdown-page').length!==pageTotal||getCleanEditorText()!==longMarkdown)throw Error('Zoom changed pagination/source or did not scale the preview');
+ for(let i=0;i<12;i++)zoomIn.click();
+ if(!zoomIn.disabled||previewControls.querySelector('.local-markdown-zoom-value').textContent!=='200%')throw Error('Zoom-in bound is incorrect');
+ for(let i=0;i<20;i++)zoomOut.click();
+ if(!zoomOut.disabled||previewControls.querySelector('.local-markdown-zoom-value').textContent!=='50%')throw Error('Zoom-out bound is incorrect');
+ for(let i=0;i<5;i++)zoomIn.click();
+ const fixedBottom=previewControls.getBoundingClientRect().bottom;
+ actualEditor.scrollTop=actualEditor.scrollHeight;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ if(pageCounter.textContent!=='Page '+pageTotal+' / '+pageTotal||Math.abs(previewControls.getBoundingClientRect().bottom-fixedBottom)>1)throw Error('Bottom controls moved while scrolling or the current page is incorrect: '+pageCounter.textContent);
+ actualEditor.scrollTop=0;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ if(pageCounter.textContent!=='Page 1 / '+pageTotal)throw Error('The current page did not return to the first page '+JSON.stringify({counter:pageCounter.textContent,total:pageTotal,scrollTop:actualEditor.scrollTop,busy:paged.getAttribute('aria-busy')}));
+ results.push('PASS fixed preview controls / visual zoom 50–200% / stable page count and source / current page follows scrolling');
+ const expectedText=LmLocalMarkdown.safePreview(longMarkdown).textContent.replace(/\s/g,'');
+ const visibleText=()=>[...paged.querySelectorAll('.local-markdown-page-content')].map(node=>node.textContent).join('').replace(/\s/g,'');
+ if(visibleText()!==expectedText)throw Error('Pagination lost or duplicated source text');
+ for(const page of paged.querySelectorAll('.local-markdown-page')){const body=page.querySelector('.local-markdown-page-content');if(body.scrollHeight>body.clientHeight+1)throw Error('A preview page overflows vertically');}
+ const size=document.querySelector('[aria-label="Preview page size"]'),orientation=document.querySelector('[aria-label="Preview orientation"]');
+ const presetNames=new URLSearchParams(location.search).has('previewSmoke')?['a4','legal']:[...size.options].map(option=>option.value);
+ for(const name of presetNames)for(const wide of [false,true]){
+   window.__testStage='Paper '+name+' '+(wide?'landscape':'portrait');
+   size.value=name;size.dispatchEvent(new Event('change'));orientation.value=wide?'Landscape':'Portrait';orientation.dispatchEvent(new Event('change'));await waitPages();
+   const page=paged.querySelector('.local-markdown-page').getBoundingClientRect();
+   if(Math.abs(page.height/page.width-LmLocalMarkdown.paperRatio(name,wide))>.025)throw Error('Incorrect paper ratio '+name+' '+wide);
+   if(visibleText()!==expectedText||actualEditor.scrollWidth>actualEditor.clientWidth+1)throw Error('Paper change lost text or overflows the editor '+JSON.stringify({name,wide,expected:expectedText.length,actual:visibleText().length,width:actualEditor.clientWidth,scrollWidth:actualEditor.scrollWidth,busy:paged.getAttribute('aria-busy'),zoom:previewControls.querySelector('.local-markdown-zoom-value').textContent}));
+ }
+ if(getComputedStyle(paged.querySelector('.local-markdown-page-slot')).boxShadow==='none')throw Error('Page shadow is clipped or missing from the page wrapper');
+ orientation.value='Flat Page';orientation.dispatchEvent(new Event('change'));await waitPages();
+ if(paged.querySelectorAll('.local-markdown-page').length!==1||visibleText()!==expectedText||!size.closest('.local-markdown-size-control').hidden||pageCounter.textContent!=='Page 1 / 1')throw Error('Flat Page lost content, retained multiple pages, or did not hide paper size');
+ const flatHeight=paged.querySelector('.local-markdown-page-slot').getBoundingClientRect().height;
+ if(flatHeight<=actualEditor.clientHeight*2)throw Error('Long flat preview was constrained to a printing-page height');
+ zoomIn.click();
+ if(Math.abs(paged.querySelector('.local-markdown-page-slot').getBoundingClientRect().height/flatHeight-1.1)>.02||getCleanEditorText()!==longMarkdown)throw Error('Flat Page zoom changed source or clipped the long page');
+ zoomOut.click();actualEditor.scrollTop=actualEditor.scrollHeight;
+ if(paged.lastElementChild.getBoundingClientRect().bottom>actualEditor.getBoundingClientRect().bottom+2)throw Error('The bottom of Flat Page is unreachable');
+ orientation.value='Portrait';orientation.dispatchEvent(new Event('change'));await waitPages();
+ if(size.closest('.local-markdown-size-control').hidden||paged.querySelectorAll('.local-markdown-page').length<2||visibleText()!==expectedText)throw Error('Printing pages or paper size did not return after Flat Page');
+ if(orientation.getBoundingClientRect().left>=size.getBoundingClientRect().left)throw Error('Orientation should appear to the left of paper size');
+ results.push('PASS visible wrapper shadow / Flat Page contains all text in one long page / size hidden / flat zoom and full scroll / paged mode restored / orientation before size');
+ actualEditor.scrollTop=actualEditor.scrollHeight;
+ if(actualEditor.scrollTop<=0||paged.lastElementChild.getBoundingClientRect().bottom>actualEditor.getBoundingClientRect().bottom+2)throw Error('The final preview page cannot be reached by scrolling');
+ const wrap=document.getElementById('editor-wrap');wrap.style.width='390px';
+ await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));await waitPages();
+ if(actualEditor.scrollWidth>actualEditor.clientWidth+1)throw Error('Mobile pages overflow the editor');
+ LmLocalMarkdown.setView(false);if(getCleanEditorText()!==longMarkdown||actualEditor.getAttribute('contenteditable')!=='true'||!previewControls.hidden||document.body.classList.contains('is-local-markdown-preview'))throw Error('Returning to source lost text, editing or retained preview controls');wrap.style.width='';
+ results.push('PASS paged preview inside editor / A4 A5 Letter 6x9 / portrait-landscape / full text / scroll to last page / mobile containment / source restoration');
+
+ await write(native,'# External change');document.getElementById('editor').textContent='My unsaved Markdown';try{await saveCurrentProject();}catch(error){notices.push(error.message);}
+ if((await native.getFile()).text&&await(await native.getFile()).text()!=='# External change')throw Error('External change was overwritten');
+ if(!notices.at(-1).includes('changed outside')||getCleanEditorText()!=='My unsaved Markdown')throw Error('Conflict feedback or unsaved recovery is missing');
+ results.push('PASS external file change guard / unsaved source retained');
+ const txt=await workspaceDirectoryHandle.getFileHandle('plain.txt',{create:true});await write(txt,'Existing text file');
+ const txtProject=await LmLocalFileProject.createOrOpen(workspaceDirectoryHandle,txt,window);await LmLocalFileProject.prepare(projectDirectoryHandle);
+ const nextRows=await LmLocalFiles.json(projectDirectoryHandle,'Story_Drafts.json');currentDraft=nextRows.drafts.find(row=>row.id===txtProject.fileId);LmLocalMarkdown.sync();
+ if(document.querySelector('.local-markdown-toolbar')||getComputedStyle(document.getElementById('editor')).visibility!=='visible')throw Error('TXT file retained Markdown UI');
+ results.push('PASS TXT project behaviour preserved / Markdown UI scoped to selected .md file');
+ currentDraft=nextRows.drafts.find(row=>row.id===project.fileId);LmLocalMarkdown.sync();
+ for(const width of ['1024px','390px']){document.getElementById('editor-wrap').style.width=width;await new Promise(requestAnimationFrame);const toolbar=document.querySelector('.local-markdown-toolbar');if(toolbar.scrollWidth>toolbar.clientWidth+2)throw Error('Markdown toolbar overflows '+width);}
+ results.push('PASS tablet and mobile Markdown toolbar');
+
+ // Exercise the actual story editor, not just the preview widget.
+ window.__testStage='Actual Story Editor';
+ const appFrame=document.createElement('iframe');appFrame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0';
+ const appReady=new Promise(resolve=>appFrame.onload=resolve);appFrame.src='/home.html';document.body.append(appFrame);await appReady;
+ let app=appFrame.contentWindow;
+ app.LmProjectTabPage?.setContext({workspace:workspaceDirectoryHandle,local:true});
+ await write(native,'# Actual editor\n\n**Original Markdown**\n\n<div>HTML remains source</div>\n'.replaceAll('\\n','\n'));
+ const actualProject=await app.LmLocalFileProject.createOrOpen(workspaceDirectoryHandle,native,app);
+ window.__testStage='Opening actual project';
+ const navigated=new Promise(resolve=>appFrame.onload=resolve);
+ await app.openProjectFromLibrary(async()=>actualProject,{throwErrors:true});await navigated;app=appFrame.contentWindow;await app.LmProjectTabPage?.ready();
+ for(let i=0;i<600&&(!app.document.querySelector('.local-markdown-toolbar')||!app.activeEditorDocument?.()?._contentPresented||!app.document.getElementById('editor')?.dataset.editorMode);i++)await new Promise(r=>setTimeout(r,25));
+ window.__testStage='Actual editor source and preview';
+ let appEditor=app.document.getElementById('editor');
+ const originalMarkdown=await(await native.getFile()).text();
+ if(!app.document.querySelector('.local-markdown-toolbar')||app.getCleanEditorText()!==originalMarkdown)throw Error('Actual editor Markdown mismatch: '+JSON.stringify({toolbar:!!app.document.querySelector('.local-markdown-toolbar'),source:app.getCleanEditorText(),original:originalMarkdown,html:appEditor.innerHTML,mode:appEditor.dataset.editorMode,file:app.LmLocalFileProject.currentFile()}));
+ app.document.querySelector('[data-md-view="preview"]').click();
+ if(app.document.querySelector('.local-markdown-preview h1')?.textContent!=='Actual editor')throw Error('Actual editor Markdown preview failed');
+ await app.saveCurrentProject();if(await(await native.getFile()).text()!==originalMarkdown)throw Error('Actual editor save changed Markdown source');
+ app.document.querySelector('[data-md-view="source"]').click();
+ appEditor.textContent=originalMarkdown+'\n## Actual edit';appEditor.dispatchEvent(new app.InputEvent('input',{bubbles:true,inputType:'insertText',data:'Actual edit'}));
+ await app.saveCurrentProject();
+ if(!(await(await native.getFile()).text()).endsWith('## Actual edit'))throw Error('Actual editor did not save Markdown edits to the original file');
+ results.push('PASS actual Story Editor / original .md reference / source and preview / normal save pipeline');
+ // Input processing runs after two animation frames. Open Preview before those
+ // callbacks, then capture the same snapshot used by background tab switching.
+ const exactSource='# Reload regression\n\n    indented code  \n\n```html\n<p>literal HTML source</p>\n```\n\n**Markdown** & entity &amp; / nonbreaking\u00a0space\n\n\n';
+ appEditor.textContent=exactSource;
+ appEditor.dispatchEvent(new app.InputEvent('input',{bubbles:true,inputType:'insertText',data:'regression'}));
+ app.LmLocalMarkdown.setView(true);
+ await new Promise(r=>setTimeout(r,180));
+ await app.flushEditorHTMLMemoryCommit();
+ const snapshot=app.captureHiddenSwitchedDocumentSnapshot();
+ await app.commitHiddenSwitchedSnapshotToMemory(snapshot);
+ if(snapshot.text!==exactSource)throw Error('Preview contaminated switched-document snapshot: '+JSON.stringify(snapshot.text));
+ app.releaseHiddenSwitchedSnapshot(snapshot);
+ await app.saveCurrentProject();
+ if(await(await native.getFile()).text()!==exactSource)throw Error('Input-to-preview race corrupted the original Markdown');
+ const reloadEditor=async()=>{
+   const loaded=new Promise(resolve=>appFrame.onload=resolve);app.location.reload();await loaded;app=appFrame.contentWindow;await app.LmProjectTabPage?.ready();
+   for(let i=0;i<600&&(!app.document.querySelector('.local-markdown-toolbar')||!app.activeEditorDocument?.()?._contentPresented||!app.document.getElementById('editor')?.dataset.editorMode);i++)await new Promise(r=>setTimeout(r,25));
+   appEditor=app.document.getElementById('editor');
+   if(!app.document.querySelector('.local-markdown-toolbar'))throw Error('Markdown did not restore after reload');
+ };
+ for(let round=0;round<3;round++){
+   if(round===0){
+     const metadata=await LmLocalFiles.json(actualProject.handle,'Story_Drafts.json');
+     const cached=metadata.drafts.find(item=>item.id===actualProject.fileId);
+     cached.contentHTML='<p>Stale cached editor projection</p>';cached.richContentHTML='<p><b>Stale formatting</b></p>';
+     await LmLocalFiles.writeJSON(actualProject.handle,'Story_Drafts.json',metadata);
+   }
+   app.LmLocalMarkdown.setView(true);await reloadEditor();
+   if(app.getCleanEditorText()!==exactSource)throw Error('Reload '+round+' changed Markdown source: '+JSON.stringify(app.getCleanEditorText()));
+   app.LmLocalMarkdown.setView(true);await app.saveCurrentProject();
+   if(await(await native.getFile()).text()!==exactSource)throw Error('Preview/reload save changed file bytes');
+ }
+ results.push('PASS immediate input-to-preview race / background snapshot / three preview reloads / stale HTML metadata ignored / exact indentation, HTML, entities, NBSP and trailing blank lines');
+ // Interrupt a real native writer after its write but before atomic close.
+ app.LmLocalMarkdown.setView(false);
+ const interrupted=exactSource+'\n## Interrupted save\n  keep spaces  \n';
+ appEditor.textContent=interrupted;
+ appEditor.dispatchEvent(new app.InputEvent('input',{bubbles:true,inputType:'insertText',data:'Interrupted save'}));
+ const proto=app.FileSystemFileHandle.prototype,createWritable=proto.createWritable;
+ proto.createWritable=async function(options){
+   const writer=await createWritable.call(this,options);
+   if(this.name!=='story.md')return writer;
+   return {write:async value=>{await writer.write(value);window.__mdWriteInterrupted=true;await new Promise(()=>{});},close:()=>writer.close(),abort:()=>writer.abort()};
+ };
+ app.saveCurrentProject().catch(()=>{});
+ for(let i=0;i<400&&!window.__mdWriteInterrupted;i++)await new Promise(r=>setTimeout(r,10));
+ if(!window.__mdWriteInterrupted)throw Error('Native Markdown save was not reached');
+ await reloadEditor();
+ if(await(await native.getFile()).text()!==exactSource)throw Error('Interrupted writer damaged the original file');
+ if(app.getCleanEditorText()!==interrupted)throw Error('Pending Markdown source was not recovered after reload');
+ await app.saveCurrentProject();
+ if(await(await native.getFile()).text()!==interrupted)throw Error('Recovered source could not be saved');
+ results.push('PASS interrupted native write / original file remains atomic / pending literal Markdown recovered after reload');
+ // Concurrent saves must serialize against the latest baseline, rather than
+ // fighting over exclusive native writers or marking a later save as external.
+ const liveFile=app.LmLocalFileProject.currentFile();
+ const liveRef=await app.LmLocalFileProject.resolveFile(liveFile.contentPath);
+ const queued=interrupted+'\n## Latest queued save\n';
+ await Promise.all([app.LmLocalFileProject.writeReference(liveRef,interrupted+'\nFirst queued save'),app.LmLocalFileProject.writeReference(liveRef,queued)]);
+ if(await(await native.getFile()).text()!==queued)throw Error('Overlapping saves lost the last source');
+ const baseline=await LmLocalFiles.readText(native),recoveryKey='local-markdown-recovery:'+app.LmLocalFileProject.active().data.id+':'+liveFile.id;
+ await LmLocalFiles.record(recoveryKey,{pending:true,text:'Stale interrupted source',baselineHash:baseline.hash});
+ const outside=queued+'\n# Changed externally\n';await write(native,outside);
+ await reloadEditor();
+ if(app.getCleanEditorText()!==outside)throw Error('Stale recovery replaced an externally changed file');
+ for(const whitespace of ['  \n\n\t\n','']){
+   appEditor.textContent=whitespace;
+   appEditor.dispatchEvent(new app.InputEvent('input',{bubbles:true,inputType:'deleteContentBackward'}));
+   app.LmLocalMarkdown.setView(true);await app.saveCurrentProject();await reloadEditor();
+   if(app.getCleanEditorText()!==whitespace||await(await native.getFile()).text()!==whitespace)throw Error('Whitespace-only Markdown did not survive save/reload '+JSON.stringify({expected:whitespace,source:app.getCleanEditorText(),file:await(await native.getFile()).text(),doc:app.activeEditorDocument()}));
+ }
+ results.push('PASS serialized overlapping saves / stale recovery never overrides external changes / whitespace-only and empty Markdown reload');
+ const imageURL=location.origin+'/assets/branding/lekhak-manch-logo-concept.png?badge=Python&style=flat';
+ const richSource='<h1 align="center">Hi 👋, I\'m Mandeep Dhakar</h1>\n\n<h3 align="center">Python Developer &amp; FastAPI Expert</h3>\n\n---\n\n### Build Status & Badges\n\n<p align="left">\n\n<img src="['+imageURL+']('+imageURL+')" alt="Badge" height="32px" onerror="window.__badMd=3" />\n\n</p>\n\n### About Me\n\n- My main language is **Python**\n\n<p align="center">\n<a href="[https://example.com/profile](https://example.com/profile)"><img src="'+imageURL+'" alt="Social" width="45" /></a>\n<img src="'+imageURL+'" alt="Stats" height="160px" />\n</p>\n\n![Markdown image]('+imageURL+')\n\n<img src="javascript:alert(1)" alt="Unsafe image" onerror="window.__badMd=4" />\n<a href="javascript:alert(1)" onclick="window.__badMd=5">Unsafe link</a>\n\n```html\n<img src="literal-code.png">\n```\n';
+ appEditor.textContent=richSource;appEditor.dispatchEvent(new app.InputEvent('input',{bubbles:true,inputType:'insertText',data:'HTML README'}));
+ app.LmLocalMarkdown.setView(true);
+ for(let i=0;i<500&&app.document.querySelector('.local-markdown-preview')?.getAttribute('aria-busy');i++)await new Promise(r=>setTimeout(r,10));
+ const richPreview=app.document.querySelector('.local-markdown-preview'),richImages=[...richPreview.querySelectorAll('img')];
+ const actualPaper=richPreview.querySelector('.local-markdown-page').getBoundingClientRect();
+ if(Math.abs(actualPaper.height/actualPaper.width-app.LmLocalMarkdown.paperRatio())>.025)throw Error('Actual editor paper ratio changed: '+JSON.stringify({width:actualPaper.width,height:actualPaper.height}));
+ if(app.getComputedStyle(app.document.getElementById('floating-tools')).display!=='none')throw Error('Writing tools are visible in Markdown Preview');
+ const topControls=app.document.querySelector('.local-markdown-preview-controls').getBoundingClientRect(),modeControls=app.document.querySelector('.local-markdown-toolbar').getBoundingClientRect();
+ if(topControls.left<0||topControls.right>app.innerWidth||topControls.bottom>=modeControls.top)throw Error('Preview controls overflow the viewport or panels were not swapped');
+ const mobileMeta=app.document.querySelector('.editor-info-meta')?.getBoundingClientRect();
+ if(app.innerWidth<=940&&mobileMeta?.height&&modeControls.bottom>mobileMeta.top-2)throw Error('Source/Preview controls overlap mobile editor statuses');
+ if(richImages.length!==4||richImages.some(image=>!image.naturalWidth))throw Error('HTML or Markdown README images did not load: '+richImages.map(image=>image.outerHTML).join(' '));
+ if(app.getComputedStyle(richPreview.querySelector('h1')).textAlign!=='center')throw Error('HTML heading alignment was lost');
+ if(richPreview.querySelector('h3').textContent!=='Python Developer & FastAPI Expert')throw Error('HTML entities did not render correctly');
+ if(app.getComputedStyle(richPreview.querySelector('ul')).listStyleType!=='disc')throw Error('Markdown list bullets were lost');
+ if(richPreview.querySelector('img[alt="Social"]').style.width!=='45px'||richPreview.querySelector('img[alt="Stats"]').style.height!=='160px')throw Error('HTML image dimensions were lost');
+ if(richPreview.querySelector('a:has(img)').href!=='https://example.com/profile')throw Error('Wrapped HTML URL did not resolve in preview');
+ if(richPreview.querySelector('[onerror],[onclick],a[href^="javascript:"],img[src^="javascript:"]')||app.__badMd)throw Error('Rich HTML preview allowed executable attributes');
+ if(richPreview.querySelector('pre img')||!richPreview.querySelector('pre code')?.textContent.includes('<img'))throw Error('HTML inside a code fence rendered as an image');
+ for(const image of richImages){const bounds=image.getBoundingClientRect(),body=image.closest('.local-markdown-page-content').getBoundingClientRect();if(bounds.right>body.right+2||bounds.left<body.left-2)throw Error('README image overflowed its print page');}
+ await app.saveCurrentProject();if(await(await native.getFile()).text()!==richSource)throw Error('Rich HTML preview altered the Markdown file');
+ app.LmLocalMarkdown.setView(false);
+ if(app.getComputedStyle(app.document.getElementById('floating-tools')).display==='none')throw Error('Writing tools were not restored in source mode');
+ await reloadEditor();if(app.getCleanEditorText()!==richSource)throw Error('Rich HTML source changed after reload');
+ results.push('PASS HTML README / centered headings / badge, stats, social and Markdown images / wrapped URLs / image sizing / inert sanitization / exact save and reload');
+ app.LmLocalMarkdown.setView(true);
+ app.initCustomSelects();
+ window.__testStage='Themed picker clicks';
+ const orientationPicker=app.document.querySelector('select[aria-label="Preview orientation"]'),sizePicker=app.document.querySelector('select[aria-label="Preview page size"]');
+ if(!orientationPicker.classList.contains('lm-native-select')||!sizePicker.classList.contains('lm-native-select'))throw Error('Preview pickers are not using lm-custom-select');
+ let selectMutations=0;const selectObserver=new app.MutationObserver(records=>{selectMutations+=records.length;});
+ selectObserver.observe(orientationPicker,{attributes:true});app.syncCustomSelects(app.document.querySelector('.local-markdown-preview-controls'));
+ await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));selectObserver.disconnect();
+ if(selectMutations)throw Error('Custom select sync retriggers its own attribute observer');
+ const pointerClick=async (element,edge=false)=>{
+   const bounds=element.getBoundingClientRect();window.__previewClickRequested={x:bounds.left+(edge?4:bounds.width/2),y:bounds.top+bounds.height/2};
+   for(let i=0;i<500&&window.__previewClickRequested;i++)await new Promise(r=>setTimeout(r,20));
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ };
+ for(const last of [true,false]){
+   const shell=orientationPicker.nextElementSibling;await pointerClick(shell.querySelector('.lm-custom-select-trigger'));
+   const menu=shell.querySelector('.lm-custom-select-menu'),option=menu.querySelector('[data-index="'+(last?1:0)+'"]'),rect=option.getBoundingClientRect();
+   if(menu.hidden||!option.contains(app.document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2)))throw Error('Themed orientation menu is clipped or covered');
+   await pointerClick(option);
+   for(let i=0;i<500&&app.document.querySelector('.local-markdown-preview')?.hasAttribute('aria-busy');i++)await new Promise(r=>setTimeout(r,10));
+   if(orientationPicker.value!==(last?'Landscape':'Portrait'))throw Error('Themed orientation picker did not respond to actual clicks');
+   const page=app.document.querySelector('.local-markdown-page').getBoundingClientRect();
+   if(last?page.width<=page.height:page.height<=page.width)throw Error('Selecting orientation did not rotate preview pages');
+ }
+ await pointerClick(orientationPicker.nextElementSibling.querySelector('.lm-custom-select-trigger'));
+ await pointerClick(orientationPicker.nextElementSibling.querySelector('[data-index="2"]'));
+ for(let i=0;i<500&&app.document.querySelector('.local-markdown-preview')?.hasAttribute('aria-busy');i++)await new Promise(r=>setTimeout(r,10));
+ if(orientationPicker.value!=='Flat Page'||app.document.querySelectorAll('.local-markdown-page').length!==1||!sizePicker.closest('.local-markdown-size-control').hidden)throw Error('The themed Flat Page option did not work');
+ await app.saveCurrentProject();if(await(await native.getFile()).text()!==richSource)throw Error('Saving Flat Page rewrote Markdown source');
+ await pointerClick(orientationPicker.nextElementSibling.querySelector('.lm-custom-select-trigger'));
+ await pointerClick(orientationPicker.nextElementSibling.querySelector('[data-index="0"]'));
+ for(let i=0;i<500&&app.document.querySelector('.local-markdown-preview')?.hasAttribute('aria-busy');i++)await new Promise(r=>setTimeout(r,10));
+ if(sizePicker.closest('.local-markdown-size-control').hidden||orientationPicker.nextElementSibling.getBoundingClientRect().left>=sizePicker.nextElementSibling.getBoundingClientRect().left)throw Error('Printing controls did not return in the requested order');
+ await pointerClick(sizePicker.nextElementSibling.querySelector('.lm-custom-select-trigger'));
+ const sizeMenu=sizePicker.nextElementSibling.querySelector('.lm-custom-select-menu');
+ if(sizeMenu.hidden||sizeMenu.querySelectorAll('.lm-custom-select-option').length!==10)throw Error('Themed page size menu is missing options');
+ const previousSize=sizePicker.value;
+ await pointerClick(appEditor,true);if(!sizeMenu.hidden||sizePicker.value!==previousSize)throw Error('Preview dropdown did not dismiss outside without changing the selected size');
+ results.push('PASS lm-custom-select triggers and menus / actual option clicks / Landscape and Portrait / full page-size menu / outside dismissal / controls at top and modes at bottom');
+ window.__databaseScreenshotRequested='database-editor';
+ for(let i=0;i<50&&window.__databaseScreenshotRequested;i++)await new Promise(r=>setTimeout(r,30));
+ window.__testStage='Normal novel project after Markdown';
+ const normalFolder=await workspaceDirectoryHandle.getDirectoryHandle('Normal novel regression',{create:true});
+ await LmLocalFiles.writeJSON(normalFolder,'Chapters_info.json',{title:'Normal novel regression',type:'novel',language:'en',parts:[],chapters:[]});
+ await LmLocalFiles.writeJSON(normalFolder,'Story_Drafts.json',{drafts:[{id:'normal-draft',title:'Normal draft',contentPath:'Drafts/draft_01.txt',wordCount:3}]});
+ await LmLocalFiles.writeJSON(normalFolder,'Story_Naming.json',app.normalizeNamingData());
+ const normalDraftDir=await normalFolder.getDirectoryHandle('Drafts',{create:true});await write(await normalDraftDir.getFileHandle('draft_01.txt',{create:true}),'Normal novel text');
+ const loadedNormal=await app.loadLocalProject(normalFolder,true,{typeFolderName:'@external-regression'});
+ if(!loadedNormal)throw Error('Normal project did not open');
+ app.loadEditor();
+ for(let i=0;i<400&&app.getCleanEditorText()!=='Normal novel text';i++)await new Promise(r=>setTimeout(r,25));
+ if(app.getCleanEditorText()!=='Normal novel text'||app.LmLocalFileProject.active())throw Error('Normal project retained Local File Project source/state');
+ await app.saveCurrentProject();
+ results.push('PASS normal local novel opens and saves after Markdown / no local-file mode retained');
+ window.__testStage='Normal novel in a retained tab';
+ if(app.LmProjectTabsHost){
+   const secondFolder=await workspaceDirectoryHandle.getDirectoryHandle('Second normal novel regression',{create:true});
+   await LmLocalFiles.writeJSON(secondFolder,'Chapters_info.json',{title:'Second normal novel regression',type:'novel',language:'en',parts:[],chapters:[]});
+   await LmLocalFiles.writeJSON(secondFolder,'Story_Drafts.json',{drafts:[{id:'second-draft',title:'Second draft',contentPath:'Drafts/draft_01.txt'}]});
+   await LmLocalFiles.writeJSON(secondFolder,'Story_Naming.json',app.normalizeNamingData());
+   const secondDir=await secondFolder.getDirectoryHandle('Drafts',{create:true});await write(await secondDir.getFileHandle('draft_01.txt',{create:true}),'Second normal novel');
+   const host=app.LmProjectTabsHost,createElement=app.document.createElement.bind(app.document);
+   app.document.createElement=function(name,...args){const element=createElement(name,...args);if(name==='iframe')element.addEventListener('load',()=>{
+     const win=element.contentWindow;if(!win.location.pathname.endsWith('home.html'))return;
+     const open=win.openProjectFromLibrary;win.openProjectFromLibrary=async(...params)=>{if(!await win.LmLinkedReviewPanel.offline())throw Error('Offline test cancelled');return open(...params);};
+   },{once:true});return element;};
+   const opening=host.openLocal(app,{handle:secondFolder,typeFolderName:'@external-second',localOnly:true});
+   let promptFrame,prompt;
+   for(let i=0;i<400&&!prompt;i++){
+     promptFrame=[...app.document.querySelectorAll('iframe[data-lm-project-tab]')].find(frame=>frame.contentDocument?.querySelector('.linked-review-dialog[open]'));
+     prompt=promptFrame?.contentDocument.querySelector('.linked-review-dialog[open]');if(!prompt)await new Promise(r=>setTimeout(r,25));
+   }
+   if(!prompt||promptFrame.hidden||promptFrame.inert||!promptFrame.classList.contains('project-tab-prompt-frame'))throw Error('Linked opening prompt stayed hidden in its background tab');
+   if(!promptFrame.contentDocument.body.classList.contains('project-tab-prompt-only'))throw Error('Loading editor was exposed behind the prompt');
+   const answer=[...prompt.querySelectorAll('button')].find(button=>button.textContent==='Open offline');
+   if(!answer?.getBoundingClientRect().width)throw Error('Opening prompt is not interactable');answer.click();
+   const opened=await opening;app.document.createElement=createElement;
+   if(opened.win.getCleanEditorText()!=='Second normal novel'||opened.booting)throw Error('Normal retained-tab opening did not finish');
+   results.push('PASS normal novel in a retained tab / launch and ready / loading completed');
+   results.push('PASS linked-project prompt visible over previous editor / answer unblocks project opening / prompt-only overlay removed');
+ }
+ appFrame.remove();
+ document.getElementById('result').textContent=results.join('\n')+'\nBROWSER_PASS';
+})().catch(e=>document.getElementById('result').textContent='BROWSER_FAIL '+(e.stack||e));
+</script>

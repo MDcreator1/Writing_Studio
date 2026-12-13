@@ -23,12 +23,16 @@
   const plus=document.createElement('button');plus.type='button';plus.className='project-tab-add';plus.textContent='+';
   plus.title='Open a new project tab';plus.setAttribute('aria-label',plus.title);
   strip.append(tabs,plus);bar.insertBefore(strip,bar.querySelector('.topbar-actions'));
-  const syncViewport=()=>{strip.hidden=mobile.matches;if(mobile.matches)document.querySelector('#myFolderLibrary.project-tab-picker[open]')?.close();};
+  const syncViewport=()=>{strip.hidden=mobile.matches||(typeof isHomePage==='function'&&isHomePage());if(mobile.matches)document.querySelector('#myFolderLibrary.project-tab-picker[open]')?.close();};
   mobile.addEventListener('change',syncViewport);syncViewport();
   let timer,version=0;
   async function prepareClose(){
     if(typeof isProjectDataLoading!=='undefined'&&isProjectDataLoading)throw new Error('Wait for the project to finish loading.');
-    if(typeof isAutoSaveRunning!=='undefined'&&isAutoSaveRunning)throw new Error('Wait for the current save to finish.');
+    const deadline=Date.now()+30000;
+    while(typeof isAutoSaveRunning!=='undefined'&&isAutoSaveRunning){
+      if(Date.now()>=deadline)throw new Error('The current save is still running. Try closing this tab again shortly.');
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
     if(typeof window.prepareNewsProjectSwitch==='function')return window.prepareNewsProjectSwitch();
     if(window.LmDatabaseEditor?.active()){
       await window.LmDatabaseEditor.prepareLeave();
@@ -66,10 +70,11 @@
       }
       throw new Error('Project loading is taking too long. Try opening it again.');
     },
-    setOpening(value){
+    setOpening(value,message='Opening project…'){
       plus.disabled=value;
       let indicator=document.getElementById('projectTabOpeningStatus');
-      if(value&&!indicator){indicator=document.createElement('div');indicator.id='projectTabOpeningStatus';indicator.className='project-tab-opening-status';indicator.setAttribute('role','status');indicator.textContent='Opening project…';document.body.append(indicator);}
+      if(value&&!indicator){indicator=document.createElement('div');indicator.id='projectTabOpeningStatus';indicator.className='project-tab-opening-status';indicator.setAttribute('role','status');document.body.append(indicator);}
+      if(value&&indicator)indicator.textContent=message;
       if(!value)indicator?.remove();
     },cloudKey:()=>{
       const query=new URLSearchParams(location.search),id=query.get('databaseProject')||query.get('linkedProject');
@@ -88,10 +93,11 @@
     }
   };
   function render(records,active){
+    syncViewport();
     const focused=document.activeElement?.dataset.projectTab,fragment=document.createDocumentFragment();
     let pending=false;
     for(const record of records){
-      if(record.failed)continue;
+      if(record.failed||record.home)continue;
       if(record.restoring||record.booting){pending=true;continue;}
       const item=document.createElement('div');item.className='project-tab-item';item.classList.toggle('is-active',record.id===active);
       item.classList.toggle('is-restoring',Boolean(record.restoring||record.booting));
@@ -103,7 +109,8 @@
       if(record.booting||record.closing)button.setAttribute('aria-busy','true');button.onclick=()=>host.activate(record.id);
       const close=document.createElement('button');close.type='button';close.className='project-tab-close';close.textContent='×';
       close.title='Close '+record.title;close.setAttribute('aria-label',close.title);close.disabled=record.booting||record.closing;
-      close.onclick=()=>host.close(record.id);item.append(button,close);fragment.append(item);
+      close.onpointerdown=event=>event.preventDefault();
+      close.onclick=()=>void host.close(record.id).catch(error=>window.showMiniReminder?.(error.message));item.append(button,close);fragment.append(item);
     }
     if(pending){
       const indicator=document.createElement('span');indicator.className='project-tabs-loading';indicator.setAttribute('role','status');indicator.setAttribute('aria-label','Loading projects');

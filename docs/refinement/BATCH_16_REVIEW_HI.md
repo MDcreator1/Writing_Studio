@@ -1,0 +1,13 @@
+# बैच 16 — Browser और CSS
+
+अलग headless Chrome profile और loopback fixture server में सात entry URLs को 1280×800, 768×850 और 360×420 पर खोला। Desktop पर light, बाकी पर dark preference और 360 px पर reduced motion emulation थी। कुल 21 page observations और एक sign-in probe दर्ज हैं। [Browser observations](BATCH_16_EVIDENCE.json) · Reproduce: `node scripts/refinement-batch16.mjs`।
+
+| Finding | Browser evidence और सीमा |
+|---|---|
+| **B16-R3-01 — News और AI के mobile layout viewport चौड़े हुए** | 360 px mobile emulation में News का `innerWidth` 415 px और AI का 456 px रहा। Home, Project Details और Focus shell 360 px पर रहे। यह reproducible horizontal sizing signal है। कौन-सा element width बढ़ाता है और device पर clipping कैसी है, वह visual inspection में बाकी है। |
+| **B16-R3-02 — Theme application का page coverage अलग है** | Initialized Home, Project Details और News में light/dark classes देखीं। AI और Focus shell में वही theme classes नहीं दिखीं। AI अलग stylesheet रखता है और Focus का inner editor इस sample में inspect नहीं हुआ। इसे contrast या सभी themes का verdict न मानें। |
+| **B16-R3-03 — Keyboard और sign-in focus** | Tab से कई pages पर link या button focus मिला। Focus shell ने iframe focus लिया। Home profile पर synthetic Enter से sign-in नहीं खुली, इसलिए probe में programmatic click से आगे बढ़े। खुलते ही `cloudLoginUser` focus में आया और Escape के बाद `homeProfileButton` focus में लौटा। Enter का परिणाम harness observation है। Manual keyboard activation और पूरे tab order की जाँच बाकी है। |
+| **B16-R3-04 — छोटी viewport में focus रहा, overlay bounds अप्रमाणित** | Home sign-in input 420 से 280 px viewport resize के बाद focus में रहा। `dialog[open]` detector ने inline sign-in का box नहीं मापा। Modal stacking, input visibility और scrolling इसलिए verified नहीं हैं। यह viewport resize था। वास्तविक mobile OS keyboard का परीक्षण नहीं हुआ। |
+| **B16-R3-05 — Reduced motion में कुछ animations चलती दिखीं** | Reduced-motion preference के साथ AI page में दो running animations मिले। दूसरे pages के counts timing और startup के अनुसार बदले। Evidence animation targets या movement की प्रकृति नहीं बताता। अगली जाँच में animations को identify करके loading feedback और decorative motion अलग परखें। |
+
+Story/Novel editor URL खाली fixture profile से Home पर लौटा। Local File entry ने अपेक्षित Home redirect किया। इसलिए उन samples से editor canvas या activated Local File UI की CSS coverage नहीं मिलती। इस run में screenshots, signed-in state, contrast, अन्य theme presets और वास्तविक touch keyboard शामिल नहीं थे। शुरुआती sandbox launch में DevTools उपलब्ध नहीं हुआ। अंतिम isolated Chrome run सफल रहा। बदलाव केवल audit script और समीक्षा artifacts में हैं।

@@ -44,7 +44,10 @@ function advancedImportAutoSplit(sourceText = '', wordLimit = 2500, separateRema
     const sentenceMatch = lookAhead.match(/^[\s\S]*?[।.!?](?=\s|$)/u);
     const newlineIndex = lookAhead.indexOf('\n');
     const candidates = [sentenceMatch ? minimumBoundary + sentenceMatch[0].length : -1, newlineIndex >= 0 ? minimumBoundary + newlineIndex : -1].filter(position => position >= minimumBoundary);
-    const boundary = candidates.length ? Math.min(...candidates) : minimumBoundary;
+    // Keep punctuation immediately after the last word with that word, even
+    // when the look-ahead contains no sentence or paragraph boundary.
+    const attached = remaining.slice(minimumBoundary).match(/^[,;:।.!?…\p{Pe}\p{Pf}]+/u)?.[0] || '';
+    const boundary = candidates.length ? Math.min(...candidates) : minimumBoundary + attached.length;
     const part = remaining.slice(0, boundary).trim();
     const rest = remaining.slice(boundary).trim();
     if (!part || !rest || part === remaining) break;

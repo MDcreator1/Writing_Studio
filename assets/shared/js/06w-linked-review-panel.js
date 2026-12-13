@@ -9,6 +9,7 @@
     const head=el('header',undefined,'linked-review-head');
     const heading=el('h2',title);heading.id='linkedReviewTitle';dialog.setAttribute('aria-labelledby',heading.id);
     head.append(heading);dialog.append(head);document.body.append(dialog);
+    root.LmProjectTabsHost?.showOpeningPrompt?.(root,dialog);
     dialog.addEventListener('close',()=>{dialog.remove();if(previous?.isConnected)previous.focus({preventScroll:true});});
     return {dialog,head};
   }

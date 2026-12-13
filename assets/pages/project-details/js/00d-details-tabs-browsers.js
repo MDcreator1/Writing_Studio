@@ -3,36 +3,14 @@ async function refreshProjectDetailsSection(sectionName = 'documents') {
   if (refreshBtn) refreshBtn.classList.add('is-spinning');
 
   try {
-    if (sectionName === 'notes') {
-      projectDetailsMentionsCache = null;
-      const documents = projectDetailsCurrentState?.documents || [];
-      const newMentions = {};
-      (namingData.entries || []).forEach(entry => {
-        const rows = projectDetailsDocumentRowsForTerm(documents, entry.name);
-        const totalMentions = rows.reduce((sum, row) => sum + row.count, 0);
-        newMentions[entry.id] = {
-          name: entry.name,
-          totalMentions,
-          rows: rows.map(r => ({
-            documentId: r.documentItem?.id || '',
-            documentKey: r.documentItem?.key || '',
-            title: r.documentItem?.title || '',
-            count: r.count
-          }))
-        };
-      });
-      await projectDetailsSaveMentionsCache(newMentions);
-      await projectDetailsActivateTab('notes', { force: true });
-      projectDetailsNotify('Names & Facts re-scanned & cache updated.');
-    } else if (sectionName === 'documents') {
-      const state = await projectDetailsLoadState();
-      projectDetailsCurrentState = state;
-      await projectDetailsActivateTab('documents', { force: true });
-      projectDetailsNotify('Documents refreshed.');
-    } else if (sectionName === 'changes') {
-      await projectDetailsActivateTab('changes', { force: true });
-      projectDetailsNotify('Graphical view refreshed.');
-    }
+    const state = await projectDetailsLoadState();
+    if (!state) throw new Error('Project could not be loaded.');
+    await projectDetailsRenderAll(state, sectionName);
+    const message = {
+      notes: 'Names & Facts re-scanned.',
+      changes: 'Graphical view refreshed.'
+    };
+    projectDetailsNotify(message[sectionName] || 'Documents refreshed.');
   } catch (error) {
     console.warn('Section refresh failed:', error);
     projectDetailsNotify('Refresh failed.', true);

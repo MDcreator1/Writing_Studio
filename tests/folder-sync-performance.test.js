@@ -31,7 +31,7 @@ function fixture(){
   context.window=context;vm.runInNewContext(source,context);
   const engine=context.LmFolderSync.create({name:'Novel'},{profile:{id:'test'}});
   return {api:context.LmFolderSync,inventory:engine.reviewContext.inventory,files,manifest,
-    counts:()=>({reads,digests}),context};
+    counts:()=>({reads,digests}),context,folder};
 }
 
 test('400-chapter background comparisons reuse unchanged bodies and hashes, while strict review rereads every file',async()=>{
@@ -52,6 +52,27 @@ test('400-chapter background comparisons reuse unchanged bodies and hashes, whil
   assert.deepEqual(f.counts(),{reads:401,digests:402});
   await f.inventory();
   assert.deepEqual(f.counts(),{reads:801,digests:802});
+});
+test('strict opening reuses verified hashes but detects text edits with unchanged size and timestamp',async()=>{
+ const f=fixture(),textCache=new Map();
+ const initial=await f.inventory({textCache,verifyText:true});
+ await f.inventory({textCache,verifyText:true});
+ assert.deepEqual(f.counts(),{reads:800,digests:400});
+ const file=f.files.get('Main Story/7.txt');file.text='X'+file.text.slice(1);
+ const changed=await f.inventory({textCache,verifyText:true});
+ assert.notEqual(changed.documents[7].hash,initial.documents[7].hash);
+ assert.equal(changed.documents[7].text,file.text);
+ assert.deepEqual(f.counts(),{reads:1200,digests:401});
+});
+test('parallel inventory drains all readers on permission failure and never exceeds eight file reads',async()=>{
+ const f=fixture();f.manifest.parts[0].chapters=f.manifest.parts[0].chapters.slice(0,20);
+ let active=0,maximum=0;
+ f.folder.readText=async path=>{active++;maximum=Math.max(maximum,active);try{
+  await new Promise(resolve=>setTimeout(resolve,2));
+  if(path==='Main Story/0.txt')throw Error('Permission lost');return f.files.get(path).text;
+ }finally{active--;}};
+ await assert.rejects(f.inventory(),/Permission lost/);
+ assert.equal(active,0);assert.ok(maximum>1);assert.ok(maximum<=8);
 });
 
 test('same-named folders get independent persistent locks, and reopening the same folder retains its lock',async()=>{

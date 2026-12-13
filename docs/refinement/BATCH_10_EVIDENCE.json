@@ -1,0 +1,121 @@
+{
+  "generatedAt": "2026-12-10T13:37:46.423Z",
+  "isolation": "VM synthetic folders, fake I/O and controlled promises; no real folders/files/server/DB touched",
+  "snapshot": [
+    {
+      "path": "assets/shared/js/06c-workspace-library-settings.js",
+      "sha256": "10c91827cce272634af59166afd712d964affee3d609671c3ce75523e04cdd23"
+    },
+    {
+      "path": "assets/shared/js/06b-workspace-restore-autosave.js",
+      "sha256": "024c3be47641ce58ae47033cc1d35b8b7bdfbe55802e0c275d2dcf2afe1e3a3c"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/06-text-import.js",
+      "sha256": "9d39709c927578cb00e7540fcf8da3a9f6002e898d311bdbf53e5842823b6e5f"
+    },
+    {
+      "path": "assets/pages/story-novel-project-editor/js/01i-draft-promote-smart-clipboard.js",
+      "sha256": "cad3b22f8f4d8edef06670648c2b7c89edb5b6cef2a69f46360266979228cd32"
+    }
+  ],
+  "probes": [
+    {
+      "name": "folder deletion while target editor exists",
+      "editor": "same page",
+      "removals": [],
+      "hostSnapshotReads": 0,
+      "messages": [
+        "Close this project before deleting or moving its folder."
+      ]
+    },
+    {
+      "name": "folder deletion while target editor exists",
+      "editor": "sibling host record",
+      "removals": [
+        {
+          "name": "Target",
+          "recursive": true
+        }
+      ],
+      "hostSnapshotReads": 0,
+      "messages": [
+        "Project folder deleted."
+      ]
+    },
+    {
+      "name": "delayed raw import body write",
+      "switched": false,
+      "returnedIndex": 0,
+      "bodyWrites": [
+        {
+          "folder": "A",
+          "path": "Drafts/import.txt",
+          "text": "Imported text A"
+        }
+      ],
+      "metadataWrites": [
+        {
+          "folder": "A",
+          "ids": [
+            "import-A"
+          ]
+        }
+      ],
+      "finalIndicator": "saved"
+    },
+    {
+      "name": "delayed raw import body write",
+      "switched": true,
+      "returnedIndex": 0,
+      "bodyWrites": [
+        {
+          "folder": "A",
+          "path": "Drafts/import.txt",
+          "text": "Imported text A"
+        }
+      ],
+      "metadataWrites": [
+        {
+          "folder": "B",
+          "ids": [
+            "existing-B"
+          ]
+        }
+      ],
+      "finalIndicator": "saved"
+    },
+    {
+      "name": "save dispatcher target after pending working-copy stage",
+      "switched": false,
+      "staged": [
+        {
+          "id": "A",
+          "text": "unsaved A"
+        }
+      ],
+      "written": [
+        {
+          "id": "A",
+          "text": "unsaved A"
+        }
+      ]
+    },
+    {
+      "name": "save dispatcher target after pending working-copy stage",
+      "switched": true,
+      "staged": [
+        {
+          "id": "A",
+          "text": "unsaved A"
+        }
+      ],
+      "written": [
+        {
+          "id": "B",
+          "text": "B"
+        }
+      ]
+    }
+  ]
+}

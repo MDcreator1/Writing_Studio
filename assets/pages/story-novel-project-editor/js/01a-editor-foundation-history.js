@@ -298,6 +298,7 @@ function setReviewEditorValue(editor, value) {
 
 function applyPlainTextParagraphGapToEditor(editor, paragraphGap) {
   if (!editor || !isEditorPlainTextMode(editor)) return false;
+  if(window.LmLocalMarkdown?.isDocument(activeEditorDocument()))return false;
   const currentText = cleanPlainTextEditorValue(editor);
   const nextText = normalizePlainTextParagraphGapValue(currentText, paragraphGap);
   if (nextText === currentText) return false;
@@ -306,6 +307,8 @@ function applyPlainTextParagraphGapToEditor(editor, paragraphGap) {
 }
 
 function renderEditorDocumentContent(editor, documentItem, options = {}) {
+  window.LmLocalMarkdown?.beforeRender();
+  window.LmLocalMarkdown?.schedule();
   if (!editor) return;
   const renderVirtualWindowAsNormalContent = options.virtualWindow === true;
   if (
@@ -325,10 +328,11 @@ function renderEditorDocumentContent(editor, documentItem, options = {}) {
     startVirtualEditorDocument(documentItem, editorDocumentLoadSequence);
     return;
   }
-  const sourceText = editorHTMLToText(documentItem?.content || '');
+  const markdown=window.LmLocalMarkdown?.isDocument(documentItem);
+  const sourceText = markdown?window.LmLocalMarkdown.sourceText(documentItem):editorHTMLToText(documentItem?.content || '');
   const canEdit = typeof canEditActiveDocument === 'function' ? canEditActiveDocument() : true;
   const chapterEdit=typeof isChapterEditDraftActive==='function'&&isChapterEditDraftActive();
-  const hasRichFormatting = canEdit && !chapterEdit && typeof editorContentHasRichFormatting === 'function' &&
+  const hasRichFormatting = canEdit && !chapterEdit && !markdown && typeof editorContentHasRichFormatting === 'function' &&
     editorContentHasRichFormatting(documentItem?.content || '');
   setEditorRenderMode(editor, canEdit ? (hasRichFormatting ? 'rich' : 'plain') : 'review');
   if (hasRichFormatting) {
@@ -341,6 +345,10 @@ function renderEditorDocumentContent(editor, documentItem, options = {}) {
 }
 
 function getCleanEditorHTML() {
+  const markdownSource=window.LmLocalMarkdown?.captureSource();
+  if(markdownSource!==undefined)return window.LmLocalMarkdown.sourceHTML(markdownSource);
+  const markdownHTML=window.LmLocalMarkdown?.previewHTML();
+  if(markdownHTML!==undefined)return markdownHTML;
   const editor = document.getElementById('editor');
   if (!editor) return '';
   if (activeVirtualEditorDocument?.temporarilyMaterialized) {
@@ -493,6 +501,10 @@ function countWordsFromText(value) {
 }
 
 function getCleanEditorText() {
+  const markdownSource=window.LmLocalMarkdown?.captureSource();
+  if(markdownSource!==undefined)return markdownSource;
+  const markdownText=window.LmLocalMarkdown?.previewText();
+  if(markdownText!==undefined)return markdownText;
   const editor = document.getElementById('editor');
   if (!editor) return '';
   if (activeVirtualEditorDocument) return editorHTMLToText(activeEditorHTMLBuffer || activeVirtualEditorDocument.html || '');

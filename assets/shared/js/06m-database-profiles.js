@@ -7,9 +7,23 @@
   const sessionEpochs = new Map();
   const sessionKey = profile => 'lm_db_tab:' + JSON.stringify([profile.id,profile.baseUrl,profile.instanceId,profile.userId]);
   function list() {
-    const value = JSON.parse(root.localStorage.getItem(KEY) || '[]');
-    if (!Array.isArray(value)) throw new Error('Database profile settings are invalid.');
-    return value.map(profile => ({ id:profile.id, name:profile.name, baseUrl:profile.baseUrl, instanceId:profile.instanceId, userId:profile.userId }));
+    let value;
+    try { value = JSON.parse(root.localStorage.getItem(KEY) || '[]'); }
+    catch { return []; }
+    if (!Array.isArray(value)) return [];
+    const profiles = new Map();
+    for (const profile of value) {
+      if (!profile || !['id', 'baseUrl', 'instanceId', 'userId'].every(key =>
+        typeof profile[key] === 'string' && profile[key].trim()) || profiles.has(profile.id)) continue;
+      try {
+        const baseUrl = root.LmRemoteAdapter.normalizeUrl(profile.baseUrl);
+        // The session key includes the exact persisted server URL.
+        if (baseUrl !== profile.baseUrl) continue;
+        profiles.set(profile.id, { id:profile.id, name:typeof profile.name === 'string' ? profile.name : 'Database',
+          baseUrl, instanceId:profile.instanceId, userId:profile.userId });
+      } catch { /* A malformed profile must not prevent restoration of the others. */ }
+    }
+    return [...profiles.values()];
   }
   async function connect({ id, name, baseUrl, token }) {
     const profileId = id || root.LmParagraphModel.newId();

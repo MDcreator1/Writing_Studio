@@ -1,4 +1,5 @@
-dialog.draft-operation-progress {
+dialog.draft-operation-progress,
+dialog.advanced-operation-progress {
   width: min(460px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   box-sizing: border-box;
@@ -12,7 +13,15 @@ dialog.draft-operation-progress {
   box-shadow: 0 16px 64px #0004;
 }
 
-dialog.draft-operation-progress::backdrop {
+dialog.advanced-operation-progress {
+  position: fixed;
+  inset: 0;
+  height: fit-content;
+  transform: none;
+}
+
+dialog.draft-operation-progress::backdrop,
+dialog.advanced-operation-progress::backdrop {
   background: var(--color-backdrop, #0006);
   backdrop-filter: blur(4px);
 }

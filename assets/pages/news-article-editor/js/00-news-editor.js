@@ -328,8 +328,13 @@
   async function writeNewsFileText(fileHandle, value) {
     if (typeof writeFileText === 'function') return writeFileText(fileHandle, value);
     const writable = await fileHandle.createWritable();
-    await writable.write(value);
-    await writable.close();
+    try {
+      await writable.write(value);
+      await writable.close();
+    } catch (error) {
+      try { await writable.abort?.(); } catch {}
+      throw error;
+    }
   }
   async function newsWorkspaceFileHandle(options = {}) {
     if (hasActiveNewsProjectDirectory()) {
@@ -341,18 +346,44 @@
   }
   async function readWorkspaceNewsState() {
     if (!hasActiveNewsProjectDirectory() && !workspaceDirectoryHandle) return null;
+    let handle;
     try {
-      const handle = await newsWorkspaceFileHandle({ create: false });
-      return normalizeState(JSON.parse(await newsFileText(handle)));
+      handle = await newsWorkspaceFileHandle({ create: false });
     } catch (error) {
-      if (error?.name !== 'NotFoundError') console.warn('NewsDesk workspace read failed:', error);
-      return null;
+      if (error?.name === 'NotFoundError') return null;
+      throw error;
     }
+    return normalizeState(parseWorkspaceNews(await newsFileText(handle)));
   }
+  function parseWorkspaceNews(content) {
+    const parsed = JSON.parse(content);
+    if (!Array.isArray(parsed?.articles)) throw new Error('Invalid NewsDesk article file.');
+    return parsed;
+  }
+  const uninitializedNewsFiles = new WeakMap();
   async function writeWorkspaceNewsState() {
-    if (!hasActiveNewsProjectDirectory() && !workspaceDirectoryHandle) return false;
-    const handle = await newsWorkspaceFileHandle({ create: true });
-    await writeNewsFileText(handle, JSON.stringify(serializedState(), null, 2));
+    const owner = hasActiveNewsProjectDirectory() ? projectDirectoryHandle : workspaceDirectoryHandle;
+    if (!owner) return false;
+    const payload = JSON.stringify(serializedState(), null, 2);
+    let handle;
+    try { handle = await newsWorkspaceFileHandle({ create: false }); }
+    catch (error) { if (error?.name !== 'NotFoundError') throw error; }
+    const stillOwnsFolder = () => owner === (hasActiveNewsProjectDirectory() ? projectDirectoryHandle : workspaceDirectoryHandle);
+    if (!stillOwnsFolder()) throw new Error('News folder changed during save.');
+    if (handle) {
+      const content = await newsFileText(handle);
+      const pending = uninitializedNewsFiles.get(owner);
+      if (content !== '' || !pending || (handle !== pending && !await handle.isSameEntry(pending))) {
+        parseWorkspaceNews(content);
+      }
+    } else {
+      handle = await newsWorkspaceFileHandle({ create: true });
+      uninitializedNewsFiles.set(owner, handle);
+    }
+    if (!stillOwnsFolder()) throw new Error('News folder changed during save.');
+    await writeNewsFileText(handle, payload);
+    if (await newsFileText(handle) !== payload) throw new Error('NewsDesk folder save could not be verified.');
+    uninitializedNewsFiles.delete(owner);
     return true;
   }
   async function syncDatabaseNews(session=newsDatabase){
@@ -459,6 +490,7 @@
   async function restoreDatabaseNews() {
     const query=new URLSearchParams(location.search),projectId=query.get('databaseProject');
     if(!projectId)return false;
+    if(window.hasLocalProjectSessionChoice?.())throw new Error('Sign in to open this cloud project.');
     const profile=window.LmDatabaseProfiles.list().find(item=>item.id===query.get('databaseProfile'));
     if(!profile)throw new Error('Database profile नहीं मिला।');
     const offline=async()=>{const error=new Error('Server sync के लिए Database connection खोलें।');error.status=0;throw error;};
@@ -1135,6 +1167,8 @@
     newsDeskState.isSaving = true;
     captureCurrentArticle();
     let savedOnDevice=false;
+    const saveTarget = newsDatabase ? 'database' : 'folder';
+    let savedAtDestination = false;
     try {
       if(newsDatabase){
         const session=newsDatabase;
@@ -1142,6 +1176,7 @@
         savedOnDevice=true;
         setSaveState('saved','इस डिवाइस पर सुरक्षित');
         await syncDatabaseNews(session);
+        savedAtDestination = true;
         setSaveState('saved','Database में सेव');
         if(showToast)showNewsToast('Saved to Database');
         return;
@@ -1149,6 +1184,7 @@
       writeLocalNewsState();
       savedOnDevice=true;
       const didSync = await writeWorkspaceNewsState();
+      savedAtDestination = didSync;
       setSaveState('saved', newsSaveTargetLabel(didSync));
       renderArticleList();
       syncNewsToolbarSummary();
@@ -1156,8 +1192,16 @@
       if (showToast) showNewsToast(didSync ? 'Saved to local project files' : 'Saved in browser memory');
     } catch (error) {
       console.warn('NewsDesk save failed:', error);
-      setSaveState('error', savedOnDevice?'Saved on device • cloud sync pending':'Save failed');
-      if (showToast) showNewsToast(savedOnDevice?'Server save बाकी है। इस डिवाइस पर कॉपी सुरक्षित है।':'Save विफल। Editor में बदलाव अभी खुले हैं।');
+      if (savedAtDestination) {
+        setSaveState('saved', 'Saved • editor refresh failed');
+        if (showToast) showNewsToast('Saved. Reopen the project to refresh the editor.');
+        return;
+      }
+      const message = !savedOnDevice ? 'Save failed • edits are still open' :
+        saveTarget === 'database' ? 'Saved on device • cloud sync pending' :
+          'Saved in browser • folder save failed. Retry Save.';
+      setSaveState('error', message);
+      if (showToast) showNewsToast(message);
     } finally {
       newsDeskState.isSaving = false;
       updateNewsStats();

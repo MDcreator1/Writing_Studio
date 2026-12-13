@@ -97,3 +97,24 @@ test('closing a retained tab clears only its in-memory story and preserves other
  ctx.clearActiveStoryState({preserveBrowserCache:true});assert.equal(removed.length,0);assert.equal(ctx.projectManifest,null);assert.deepEqual(Array.from(ctx.chapters),[]);
  ctx.clearActiveStoryState();assert.ok(removed.includes('PROJECT_MANIFEST_KEY'));
 });
+test('Signed-in Home skips guest folder restore and continues legacy import if upload fails', async () => {
+  const source = fs.readFileSync(require.resolve('../assets/pages/home/js/00-home-page.js'),'utf8');
+  const start = source.indexOf('async function initHome()');
+  const end = source.indexOf("window.addEventListener('DOMContentLoaded', initHome)",start);
+  const calls = [];
+  const scope = vm.createContext({
+    isDark:false, applyHomeDarkMode(){}, renderStoryTypeOptions(){}, syncHomeLabels(){},
+    initCustomSelects(){}, hideProjectGate(){}, bindHomeEvents(){},
+    restoreHomeWorkspaceHandle: async()=>{throw Error('Permission denied');},
+    console:{warn(){}},
+    window:{
+      getStoredThemeMode:()=> 'light',
+      LmDatabasePanel:{ homeConnection:()=>({}),async restoreHomeCloud(){calls.push('cloud');}, updateHomeStorage(){calls.push('storage');} },
+      LmLibraryTransfer:{ async resumeUpload(){calls.push('upload');throw Error('Upload unavailable');} },
+      LmLocalFileProject:{ async importLegacy(){calls.push('legacy');} }
+    }
+  });
+  vm.runInContext(source.slice(start,end),scope);
+  await scope.initHome();
+  assert.deepEqual(calls,['cloud','upload','storage','legacy']);
+});

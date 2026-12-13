@@ -314,7 +314,16 @@
     }
     async function promoteDrafts(projectId,draftIds,{partId=null}={}){
       const ids=[...new Set(draftIds)];if(!ids.length)throw new Error('Select at least one draft.');
-      return transaction(projectId,ids.map(id=>({id,kind:'chapter',partId})),{checkState:state=>{
+      const baseline=await read(projectId);
+      const ordering=state=>Object.values(state.documents).filter(item=>!item.metadata.deleted&&['chapter','draft'].includes(item.metadata.kind))
+        .map(item=>[item.metadata.id,item.metadata.kind,item.metadata.settings?.documentOrder||0]).sort((a,b)=>a[0].localeCompare(b[0]));
+      const signature=canonical(ordering(baseline));
+      const orderedIds=[...ids].sort((a,b)=>(baseline.documents[a]?.metadata.settings?.documentOrder||0)-(baseline.documents[b]?.metadata.settings?.documentOrder||0)||a.localeCompare(b));
+      const lastOrder=Object.values(baseline.documents).filter(item=>item.metadata.kind==='chapter'&&!item.metadata.deleted)
+        .reduce((max,item)=>Math.max(max,Number(item.metadata.settings?.documentOrder)||0),0);
+      return transaction(projectId,orderedIds.map((id,index)=>({id,kind:'chapter',partId,
+        settings:{...baseline.documents[id]?.metadata.settings,documentOrder:lastOrder+(index+1)*1024}})),{allowOrder:true,checkState:state=>{
+        if(canonical(ordering(state))!==signature)throw new Error('Document order changed during promotion. Select the drafts again.');
         if(partId&&!state.manifest.parts.some(part=>part.id===partId&&!part.deleted))throw new Error('Part is no longer available.');
         const titles=new Set(Object.values(state.documents).filter(item=>item.metadata.kind==='chapter'&&!item.metadata.deleted).map(item=>item.metadata.title.trim().toLocaleLowerCase()));
         for(const id of ids){

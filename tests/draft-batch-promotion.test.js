@@ -32,6 +32,12 @@ test('multiple local drafts commit once, repair once and render once, preserving
 test('batch promotion preserves the active selected draft text and supports raw chapters',async()=>{
  const f=fixture({active:1});await f.s.performDraftBatchPromotion([1,2],'raw');assert.equal(f.disk.get('Chapters/0.txt'),'Latest B');assert.ok(f.s.chapters.every(c=>c.partIndex===-1));
 });
+test('quarantined source text cannot be promoted or removed as an empty chapter',async()=>{
+ const f=fixture();f.s.chapterDrafts[2]._contentLoadState='quarantined';
+ await f.s.performDraftBatchPromotion([1,2]);
+ assert.equal(f.calls.includes('commit'),false);assert.equal(f.s.chapterDrafts.length,3);
+ assert.equal(f.disk.has('Drafts/c.txt'),true);
+});
 for(const fail of ['active','load','commit'])test('failure at '+fail+' preserves the selected source drafts and leaves no promoted files',async()=>{
  const f=fixture({fail});await f.s.performDraftBatchPromotion([1,2]);assert.equal(f.disk.has('Drafts/b.txt'),true);assert.equal(f.disk.has('Drafts/c.txt'),true);assert.equal(f.s.chapterDrafts.length,3);assert.equal(f.s.chapters.length,0);assert.equal(f.calls.at(-1),'hide');
 });

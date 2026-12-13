@@ -87,6 +87,7 @@ export function createApi({ database, tokens, instanceId, allowedOrigins = [], m
         loginAttempts.set(ip,attempts);
         check(attempts.count<=8,'Try again in a minute.',429,'rate_limited');
         const body=await jsonBody(request);
+        check(body && typeof body === 'object' && !Array.isArray(body), 'Expected a JSON object.');
         check(typeof body.username==='string' && body.username.length<=128 && typeof body.password==='string' && body.password.length<=1024,'Invalid credentials.',401,'unauthenticated');
         const username=body.username.trim().toLowerCase();
         if(registering){
@@ -122,7 +123,7 @@ export function createApi({ database, tokens, instanceId, allowedOrigins = [], m
       check(actor, 'Invalid credentials.', 401, 'unauthenticated');
       if (account && account.role !== 'admin' && !accounts.some(user => user.userId === actor)) {
         const state = await database.withClient(client => client.query('SELECT status FROM cloud_accounts WHERE user_id=$1',[actor]));
-        check(!state.rows.length || state.rows[0].status === 'active','Account access is disabled.',403,'forbidden');
+        check(state.rows[0]?.status === 'active','Account access is disabled.',403,'forbidden');
       }
       const minute = Math.floor(Date.now()/60000);
       const scan = request.method === 'GET' && segments.length === 5 &&

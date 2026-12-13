@@ -388,6 +388,7 @@ function shouldKeepSidebarSelectionForTarget(target) {
 }
 
 function handleSidebarSelectionPointerDown(event) {
+  if (window.LmDraftProgress?.active()) return;
   if (event?.shiftKey || shouldKeepSidebarSelectionForTarget(event?.target)) return;
   clearSidebarSelections(true);
 }

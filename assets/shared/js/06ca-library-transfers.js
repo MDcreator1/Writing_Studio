@@ -360,7 +360,7 @@
           await validateExternalProjectFiles(child);
           await engine.preview();
           await root.LmDatabasePanel.rememberLibraryFolder(child, project.id, connection);
-          await rememberDownloadedLibraryProject(child, project);
+          await rememberDownloadedLibraryProject(child, project, connection);
         } catch (error) {
           throw new Error(`Download did not finish. Partial files are kept in “${name}”; no existing project was overwritten. ${error.message}`);
         }

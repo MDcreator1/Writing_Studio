@@ -957,6 +957,7 @@ function customSelectPlaceholderText(select) {
 }
 
 function customSelectBoundaryElement(shell) {
+  if(shell?.closest?.('.local-markdown-paper-controls'))return shell.closest('#editor-wrap');
   return shell?.closest?.([
     '[data-custom-select-boundary]',
     '.story-info-card',
@@ -1327,7 +1328,9 @@ function ensureCustomSelect(select) {
   if (!customSelectShouldEnhance(select)) return null;
 
   const key = customSelectKey(select);
-  select.classList.add('lm-native-select');
+  // Reapplying an existing class still notifies the select's attribute
+  // observer. Avoid a perpetual sync/observer loop for dynamic controls.
+  if(!select.classList.contains('lm-native-select'))select.classList.add('lm-native-select');
   let shell = customSelectShell(select);
 
   if (!shell) {

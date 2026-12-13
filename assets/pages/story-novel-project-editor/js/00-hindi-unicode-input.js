@@ -990,8 +990,12 @@
     initializedEditors.add(editor);
     const state = editorLogicalState(editor);
     refreshEditorLogicalInputSequence(editor, state);
+    let compositionSequence = 0;
+    let compositionDocument;
 
     editor.addEventListener('compositionstart', () => {
+      compositionSequence++;
+      compositionDocument = options.documentGeneration?.();
       state.compositionBefore=editorLogicalText(editor);
       state.pendingDependentInput=null;
       state.isComposing = true;
@@ -1001,11 +1005,16 @@
     editor.addEventListener('compositionend', () => {
       state.isComposing = false;
       const before=state.compositionBefore;state.compositionBefore=null;
+      const sequence = compositionSequence;
+      const documentGeneration = compositionDocument;
+      const isCurrent = () => sequence === compositionSequence && !state.isComposing &&
+        documentGeneration === options.documentGeneration?.() && (!options.canEdit || options.canEdit());
       requestAnimationFrame(() => {
-        if(typeof options.canEdit!=='function'||options.canEdit())repairInsertedHindiText(editor,before,options);
+        if (!isCurrent()) return;
+        repairInsertedHindiText(editor,before,options);
         const normalized = normalizeEditorHindiTextNodes(editor);
         refreshEditorLogicalInputSequence(editor, state);
-        options.onCompositionComplete?.({ editor, normalized });
+        options.onCompositionComplete?.({ editor, normalized, isCurrent });
       });
     });
 

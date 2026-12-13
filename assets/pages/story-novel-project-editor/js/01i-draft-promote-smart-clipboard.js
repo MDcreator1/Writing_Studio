@@ -52,13 +52,14 @@ function buildDraftMerge(drafts, indexes, copy, contentPath) {
 }
 
 async function confirmDraftMerge(copy = false) {
-  const execute = () => confirmDraftMergeWithProgress(copy);
+  const request = pendingDraftMerge;
+  if (activeDraftDetailsIndex !== 'merge:selected' || !request) return;
+  const execute = () => confirmDraftMergeWithProgress(copy, request);
   return window.LmDraftProgress ? window.LmDraftProgress.run(copy ? 'Copying and merging drafts' : 'Merging drafts', pendingDraftMerge?.sources.length || 0, execute) : execute();
 }
 
-async function confirmDraftMergeWithProgress(copy = false) {
-  if (activeDraftDetailsIndex !== 'merge:selected' || !pendingDraftMerge) return;
-  const request = pendingDraftMerge;
+async function confirmDraftMergeWithProgress(copy = false, request = pendingDraftMerge) {
+  if (!request) return;
   if(window.LmDatabaseEditor?.active() || request.database){
     const target=window.LmDatabaseEditor?.current();
     if(!target || target.projectId!==request.database?.projectId || target.profileId!==request.database?.profileId){showMiniReminder('Project बदल गया है। Drafts फिर चुनें।');return;}
@@ -97,6 +98,7 @@ async function confirmDraftMergeWithProgress(copy = false) {
         const failed=outcomes.find(result=>result.status==='rejected');
         if(failed)throw failed.reason;
         if(outcomes.some(result=>!result.value))throw new Error('Draft content could not be loaded.');
+        if(indexes.slice(offset,offset+4).some(index=>chapterDrafts[index]?._contentLoadState==='quarantined'))throw new Error('A selected draft needs file recovery before merging.');
       }
       await window.LmInitialRendering?.ensureFullNamingData?.();
       if (request.project !== projectDirectoryHandle) return;
@@ -112,7 +114,7 @@ async function confirmDraftMergeWithProgress(copy = false) {
         }
       }
       await window.LmDraftProgress?.step('Saving merged draft and project details…');
-      await window.LmNamingFileSafety.commitPromotion(projectDirectoryHandle, {
+      const commit = await window.LmNamingFileSafety.commitPromotion(projectDirectoryHandle, {
         promotionId: result.merged.id,
         documents: [{ path: result.merged.contentPath, text: result.mergedText }],
         removePaths: copy ? [] : result.sources.map(draft => draft.contentPath).filter(Boolean),
@@ -135,11 +137,12 @@ async function confirmDraftMergeWithProgress(copy = false) {
       renderActiveWorkspaceSidePanel();
       updateChapterStatus();
       setDraftBoxSaveIndicator('saved');
-      showMiniReminder(copy ? 'Copied and merged drafts.' : 'Drafts merged.');
+      showMiniReminder(commit?.cleanupPending ? 'Merge saved. Cleanup will retry when the project opens.' : copy ? 'Copied and merged drafts.' : 'Drafts merged.');
     } catch (error) {
       if (snapshot && !committed) restoreNamingPromotionState(snapshot);
       console.warn('Draft merge failed:', error);
-      showMiniReminder(committed ? 'Merge saved; reload to refresh the editor.' : 'Merge नहीं हुआ; मूल ड्राफ्ट सुरक्षित हैं।');
+      showMiniReminder(committed ? 'Merge saved; reload to refresh the editor.' :
+        error.rollbackIncomplete ? error.message : 'Merge नहीं हुआ; मूल ड्राफ्ट सुरक्षित हैं।');
     } finally {
       hideAppLoader();
     }
@@ -198,31 +201,28 @@ async function requestPromoteSelectedDrafts(anchor = null) {
 }
 
 async function promoteSelectedDraftsToChapters(destination = 'part') {
-  const execute = () => promoteSelectedDraftsToChaptersWithProgress(destination);
-  return window.LmDraftProgress ? window.LmDraftProgress.run('Promoting drafts', selectedDraftIndexes.size, execute) : execute();
+  normalizeDraftSelection();
+  const request={project:projectDirectoryHandle,database:window.LmDatabaseEditor?.current()||null,
+    sources:[...selectedDraftIndexes].sort((a,b)=>a-b).map(index=>createNamingSource(chapterDrafts[index],'draft',index))};
+  if(!request.sources.length)return;
+  const execute = () => promoteSelectedDraftsToChaptersWithProgress(destination,request);
+  return window.LmDraftProgress ? window.LmDraftProgress.run('Promoting drafts', request.sources.length, execute) : execute();
 }
 
-async function promoteSelectedDraftsToChaptersWithProgress(destination = 'part') {
+async function promoteSelectedDraftsToChaptersWithProgress(destination = 'part', request = null) {
+  if(request){
+    const current=window.LmDatabaseEditor?.current()||null;
+    if(request.project!==projectDirectoryHandle||request.database?.projectId!==current?.projectId||request.database?.profileId!==current?.profileId){
+      showMiniReminder('Project changed. Select the drafts again.');return;
+    }
+  }
   ensureChapters();
   chapterDrafts = normalizeDrafts(chapterDrafts);
   normalizeDraftSelection();
-  const selectedIndexes = Array.from(selectedDraftIndexes).sort((left, right) => left - right);
+  const selectedIndexes = request ? request.sources.map(source=>chapterDrafts.findIndex((draft,index)=>
+    sourcesIdentifySameDocument(source,createNamingSource(draft,'draft',index)))) : Array.from(selectedDraftIndexes).sort((left, right) => left - right);
+  if(selectedIndexes.some(index=>index<0)){showMiniReminder('Selected drafts changed. Select them again.');return;}
   if (!selectedIndexes.length) return;
-
-  syncActiveEditorDocumentFromEditor();
-  const selectedDrafts = selectedIndexes.map(index => {
-    const draft = chapterDrafts[index];
-    return draft ? { id: draft.id, contentPath: draft.contentPath, createdAt: draft.createdAt, title: draft.title } : null;
-  }).filter(Boolean);
-  const reservedTitles = new Set(chapters.map((chapter, index) => uniqueNameKey(chapterDisplayTitle(chapter, index))));
-  for (const draft of selectedDrafts) {
-    const titleKey = uniqueNameKey(draft.title);
-    if (titleKey && reservedTitles.has(titleKey)) {
-      showDuplicateReminder(text().duplicateChapterTitle);
-      return;
-    }
-    if (titleKey) reservedTitles.add(titleKey);
-  }
 
   closeDraftActionsPanel();
   if(window.LmDatabaseEditor?.active()){
@@ -279,6 +279,7 @@ async function switchDraft(index) {
   const switchedSnapshot = captureHiddenSwitchedDocumentSnapshot();
   const previousChapterIndex = curChap;
   const previousDraftIndex = curDraft;
+  const previousLocalFileId=window.LmLocalFileProject?.active()?chapterDrafts[previousDraftIndex]?.id:null;
   const wasDraftActive = isDraftActive();
   const previousChapterEditKey = activeChapterEditKey;
   clearTimeout(autoSaveTimer);
@@ -313,7 +314,7 @@ async function switchDraft(index) {
     savePreviousDocument: previousEditDraftRemoved => !switchedSnapshot.canPersist || switchedSnapshot.projectHandle !== projectDirectoryHandle
       ? Promise.resolve()
       : wasDraftActive
-      ? writeDraftToLocalFile(previousDraftIndex, switchedSnapshot.text || '')
+      ? writeDraftToLocalFile(previousLocalFileId==null?previousDraftIndex:chapterDrafts.findIndex(row=>row.id===previousLocalFileId), switchedSnapshot.text || '')
       : switchedSnapshot.mode === 'chapter-edit-draft' && !previousEditDraftRemoved
         ? writeChapterEditDraftToLocalFile(switchedSnapshot.chapterEditKey || previousChapterEditKey, switchedSnapshot.text || '')
         : Promise.resolve(),
@@ -395,6 +396,7 @@ async function performDraftBatchPromotion(draftIndexes, destination = 'part') {
     for(let offset=0;offset<indexes.length;offset++){
       await window.LmDraftProgress?.step('Reading selected drafts…',offset,indexes.length);
       if(!await ensureDraftContentLoaded(indexes[offset]))throw new Error('Draft content could not be loaded.');
+      if(chapterDrafts[indexes[offset]]?._contentLoadState==='quarantined')throw new Error('A selected draft needs file recovery before promotion.');
       check();
     }
     await window.LmInitialRendering?.ensureFullNamingData?.();check();
@@ -440,7 +442,7 @@ async function performDraftBatchPromotion(draftIndexes, destination = 'part') {
     if(!raw&&partIndex>=0&&chapterListOverflowMode==='collapsed')chapterListOverflowMode='expanded';
     const promotedNamingData=namingData;
     await window.LmDraftProgress?.step('Saving chapters and project data…');check();
-    await window.LmNamingFileSafety.commitPromotion(project,{promotionId:`promotion-batch-${created[0].chapter.id}-${promotedAt}`,documents,removePaths});
+    const commit = await window.LmNamingFileSafety.commitPromotion(project,{promotionId:`promotion-batch-${created[0].chapter.id}-${promotedAt}`,documents,removePaths});
     committed=true;check();
     await window.LmDraftProgress?.step('Updating naming sources…');
     const repaired=await window.LmNamingDeepScanSource?.repairDraftSourcesSeenInChapters?.({entries:promotedNamingData.entries,
@@ -454,11 +456,13 @@ async function performDraftBatchPromotion(draftIndexes, destination = 'part') {
     await window.LmInitialRendering?.syncNamingIndex?.(promotedNamingData);check();
     renderChapters();renderActiveWorkspaceSidePanel();updateChapterStatus();syncDraftPromoteButton();
     rememberCurrentChapterSaved();setDraftBoxSaveIndicator('saved');
-    if(created.length>1)showMiniReminder(text().selectedDraftsPromoted.replace('{count}',created.length));
+    if(commit?.cleanupPending)showMiniReminder('Promotion saved. Cleanup will retry when the project opens.');
+    else if(created.length>1)showMiniReminder(text().selectedDraftsPromoted.replace('{count}',created.length));
   }catch(error){
     if(snapshot&&!committed)restoreNamingPromotionState(snapshot);
     console.warn('Draft batch promotion failed:',error);
-    showMiniReminder(committed?'Promotion saved; reload to refresh the editor.':'Draft promotion save failed; original drafts are recoverable.');
+    showMiniReminder(committed?'Promotion saved; reload to refresh the editor.':
+      error.rollbackIncomplete ? error.message : 'Draft promotion save failed; original drafts are recoverable.');
     if(project===projectDirectoryHandle)setDraftBoxSaveIndicator('idle');
   }finally{hideAppLoader();}
 }

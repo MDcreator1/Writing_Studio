@@ -76,10 +76,11 @@
   function selectHomeOverview(id, options = {}) {
     const panel = document.getElementById('homeOverviewPanel');
     if (!panel) return false;
-    const renderer = registry.get(id) || registry.get('story');
+    const selected = registry.has(id) ? id : 'story';
+    const renderer = registry.get(selected);
     if (!renderer) return false;
 
-    panel.dataset.homeOverview = id;
+    panel.dataset.homeOverview = selected;
     panel.innerHTML = renderer({
       action: homeOverviewAction,
       attrs: overviewAttrs,
@@ -89,7 +90,7 @@
       pills: homeOverviewPills,
       workflow: homeOverviewWorkflow
     });
-    setActiveHomeOverviewButton(id);
+    setActiveHomeOverviewButton(selected);
     if (options.resetScroll !== false) panel.scrollTo({ top: 0 });
     if (typeof setHomeMenuStatus === 'function') setHomeMenuStatus('');
     return true;

@@ -21,7 +21,12 @@
     }
     if(leases.has(key)){
       const record=leases.get(key);
-      await connection.adapter.projectSession(projectId,'heartbeat',{sessionId:record.sessionId});
+      try {
+        await connection.adapter.projectSession(projectId,'heartbeat',{sessionId:record.sessionId});
+      } catch (error) {
+        await record.handleLoss(error);
+        throw error;
+      }
       record.connection=connection;
       return borrow(record);
     }
@@ -39,16 +44,18 @@
     }
     retainedIds.set(key,sessionId);
     let stopped=false;
+    async function handleLoss(error) {
+      if (stopped || (error.code !== 'project_session_lost' && ![401,403,404].includes(error.status))) return;
+      stopped=true;leases.delete(key);clearInterval(timer);
+      retainedIds.delete(key);
+      const outcomes=await Promise.allSettled([...lease.listeners].map(listener=>Promise.resolve().then(()=>listener.onLost(error))));
+      for(const outcome of outcomes)if(outcome.status==='rejected')console.error('Session recovery capture failed',outcome.reason);
+      showLost();
+    }
     async function heartbeat(){
       if(stopped)return;
       try{await lease.connection.adapter.projectSession(projectId,'heartbeat',body);}
-      catch(error){if(error.code==='project_session_lost'){
-        if(stopped)return;
-        stopped=true;leases.delete(key);clearInterval(timer);
-        const outcomes=await Promise.allSettled([...lease.listeners].map(listener=>Promise.resolve().then(()=>listener.onLost(error))));
-        for(const outcome of outcomes)if(outcome.status==='rejected')console.error('Session recovery capture failed',outcome.reason);
-        showLost();
-      }}
+      catch(error){await handleLoss(error);}
     }
     let checking;
     function renew(){
@@ -56,7 +63,7 @@
       return checking;
     }
     const timer=setInterval(renew,15000);
-    const lease={connection,renew,sessionId,listeners:new Set(),async release(){if(stopped)return;stopped=true;leases.delete(key);clearInterval(timer);try{
+    const lease={connection,renew,handleLoss,sessionId,listeners:new Set(),async release(){if(stopped)return;stopped=true;leases.delete(key);clearInterval(timer);try{
       await lease.connection.adapter.projectSession(projectId,'release',body);
       if(retainedIds.get(key)===sessionId)retainedIds.delete(key);
     }catch{};}};
@@ -70,7 +77,7 @@
     for(const [label,value]of [['नहीं खोलें',false],['दूसरे डिवाइस से बंद करके यहाँ खोलें',true]]){
       const button=document.createElement('button');button.type='button';button.textContent=label;button.onclick=()=>finish(value);dialog.append(button);
     }
-    dialog.addEventListener('cancel',event=>{event.preventDefault();finish(false);});document.body.append(dialog);dialog.showModal();
+    dialog.addEventListener('cancel',event=>{event.preventDefault();finish(false);});document.body.append(dialog);window.LmProjectTabsHost?.showOpeningPrompt?.(window,dialog);dialog.showModal();
   });}
   function showLost(){
     if(document.getElementById('projectSessionEnded'))return;

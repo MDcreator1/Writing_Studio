@@ -99,7 +99,7 @@ function renderTextImportPanel() {
   const words = textImportWordCount(state.value);
   const paragraphs = String(state.value || '').split(/\n+/).filter(value => value.trim()).length;
   const minimumWords = textImportActionMinimumWords();
-  const actionsAvailable = hasMode && !state.loading && words >= minimumWords;
+  const actionsAvailable = hasMode && !state.loading && (state.retryRollback || words >= minimumWords);
   const isFileMode = state.mode === 'file';
   modal.innerHTML = `
     <section class="text-import-panel ${hasMode ? 'is-text-entry-view' : 'is-source-choice-view'}" role="dialog" aria-modal="true" aria-labelledby="textImportTitle">
@@ -119,8 +119,8 @@ function renderTextImportPanel() {
           <div class="text-import-editor-shell">
             <textarea id="textImportPreview" class="text-import-preview" placeholder="Paste your story here" oninput="updateTextImportPreview(this.value)">${escapeHtml(state.value)}</textarea>
             <div class="text-import-editor-actions" data-text-import-actions ${actionsAvailable ? '' : 'hidden'}>
-              <button type="button" onclick="runRawTextImport()">Raw Import</button>
-              <button class="is-primary" type="button" onclick="runAdvancedTextImport()">Advanced Import</button>
+              <button type="button" onclick="runRawTextImport()">${state.retryRollback ? 'Retry recovery' : 'Raw Import'}</button>
+              <button class="is-primary" type="button" onclick="runAdvancedTextImport()" ${state.retryRollback ? 'hidden' : ''}>Advanced Import</button>
             </div>
           </div>
           ${state.error ? `<p class="text-import-error">${escapeHtml(state.error)}</p>` : ''}
@@ -186,51 +186,88 @@ function updateTextImportPreview(value) {
   if (actions) actions.hidden = !actionsAvailable;
 }
 
+const TEXT_IMPORT_DOCX_LIMIT = 32 * 1024 * 1024;
+
 function textImportFindZipEntry(bytes, targetName) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   for (let offset = bytes.length - 22; offset >= Math.max(0, bytes.length - 65558); offset -= 1) {
-    if (view.getUint32(offset, true) !== 0x06054b50) continue;
+    if (view.getUint32(offset, true) !== 0x06054b50 ||
+        offset + 22 + view.getUint16(offset + 20, true) !== bytes.length) continue;
+    const invalid = () => new Error('This Word document has an invalid or incomplete ZIP structure.');
     const directoryOffset = view.getUint32(offset + 16, true);
+    const directoryEnd = directoryOffset + view.getUint32(offset + 12, true);
     const entryCount = view.getUint16(offset + 10, true);
+    if (directoryEnd > offset || view.getUint32(offset + 4, true) !== 0 ||
+        entryCount === 65535 || view.getUint16(offset + 8, true) !== entryCount) throw invalid();
     let cursor = directoryOffset;
-    for (let index = 0; index < entryCount && cursor + 46 <= bytes.length; index += 1) {
-      if (view.getUint32(cursor, true) !== 0x02014b50) break;
+    for (let index = 0; index < entryCount; index += 1) {
+      if (cursor + 46 > directoryEnd || view.getUint32(cursor, true) !== 0x02014b50) throw invalid();
       const method = view.getUint16(cursor + 10, true);
       const compressedSize = view.getUint32(cursor + 20, true);
       const nameLength = view.getUint16(cursor + 28, true);
       const extraLength = view.getUint16(cursor + 30, true);
       const commentLength = view.getUint16(cursor + 32, true);
       const localOffset = view.getUint32(cursor + 42, true);
+      const next = cursor + 46 + nameLength + extraLength + commentLength;
+      if (next > directoryEnd) throw invalid();
       const name = new TextDecoder().decode(bytes.slice(cursor + 46, cursor + 46 + nameLength));
       if (name === targetName) {
+        const size = view.getUint32(cursor + 24, true);
+        if (size > TEXT_IMPORT_DOCX_LIMIT) throw new Error('This Word document expands beyond the 32 MiB text limit.');
+        if (view.getUint16(cursor + 8, true) & 1) throw new Error('Encrypted Word documents cannot be imported.');
+        if (localOffset + 30 > directoryOffset || view.getUint32(localOffset, true) !== 0x04034b50 ||
+            view.getUint16(localOffset + 8, true) !== method) throw invalid();
         const localNameLength = view.getUint16(localOffset + 26, true);
         const localExtraLength = view.getUint16(localOffset + 28, true);
         const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
-        return { method, data: bytes.slice(dataOffset, dataOffset + compressedSize) };
+        if (dataOffset + compressedSize > directoryOffset || (method === 0 && size !== compressedSize) ||
+            new TextDecoder().decode(bytes.subarray(localOffset + 30, localOffset + 30 + localNameLength)) !== name) throw invalid();
+        return { method, size, data: bytes.subarray(dataOffset, dataOffset + compressedSize) };
       }
-      cursor += 46 + nameLength + extraLength + commentLength;
+      cursor = next;
     }
     break;
   }
   return null;
 }
 
-async function textImportInflateRaw(bytes) {
+async function textImportInflateRaw(bytes, expectedSize) {
   if (typeof DecompressionStream !== 'function') throw new Error('This browser cannot open compressed Word files.');
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  const reader = stream.getReader();
+  const result = new Uint8Array(expectedSize);
+  let offset = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (offset + value.length > result.length) throw new Error('This Word document exceeds its declared text size.');
+      result.set(value, offset);
+      offset += value.length;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  if (offset !== expectedSize) throw new Error('This Word document contains incomplete text.');
+  return result;
 }
 
 async function textImportReadDocx(file) {
+  if (file.size > TEXT_IMPORT_DOCX_LIMIT) throw new Error('Choose a Word document smaller than 32 MiB.');
   const bytes = new Uint8Array(await file.arrayBuffer());
   const entry = textImportFindZipEntry(bytes, 'word/document.xml');
   if (!entry) throw new Error('This Word document does not contain readable document text.');
-  const xmlBytes = entry.method === 0 ? entry.data : entry.method === 8 ? await textImportInflateRaw(entry.data) : null;
+  const xmlBytes = entry.method === 0 ? entry.data : entry.method === 8 ? await textImportInflateRaw(entry.data, entry.size) : null;
   if (!xmlBytes) throw new Error('This Word document uses an unsupported compression format.');
   const xml = new DOMParser().parseFromString(new TextDecoder('utf-8').decode(xmlBytes), 'application/xml');
+  if (xml.querySelector('parsererror')) throw new Error('This Word document contains invalid XML.');
   const paragraphs = Array.from(xml.getElementsByTagNameNS('*', 'p')).map(paragraph => {
     let value = '';
     paragraph.querySelectorAll('*').forEach(node => {
+      let owner = node.parentElement;
+      while (owner && owner.localName !== 'p') owner = owner.parentElement;
+      if (owner !== paragraph) return;
       if (node.localName === 't') value += node.textContent || '';
       else if (node.localName === 'tab') value += '\t';
       else if (node.localName === 'br' || node.localName === 'cr') value += '\n';
@@ -244,19 +281,20 @@ async function handleTextImportFile(file) {
   if (!file || !textImportState) return;
   if (textImportState.loading) return;
   const importState = textImportState;
+  const isCurrent = captureEditorSaveOwner();
   importState.loading = true;
   try {
     const extension = String(file.name || '').split('.').pop().toLowerCase();
     if (extension === 'doc') throw new Error('Old .doc files are not supported yet. Save it as .docx or .txt and try again.');
     const importedValue = extension === 'docx' ? await textImportReadDocx(file) : await file.text();
     if (!importedValue.trim()) throw new Error('No readable text was found in this file.');
-    if (textImportState !== importState) return;
+    if (textImportState !== importState || !isCurrent()) return;
     importState.mode = 'file';
     importState.value = importedValue.replace(/\r\n?/g, '\n');
     importState.fileName = file.name || '';
     importState.error = '';
   } catch (error) {
-    if (textImportState !== importState) return;
+    if (textImportState !== importState || !isCurrent()) return;
     if (typeof showMiniReminder === 'function') {
       showMiniReminder(error?.message || 'The selected file could not be read.');
     } else {
@@ -264,24 +302,27 @@ async function handleTextImportFile(file) {
     }
   } finally {
     importState.loading = false;
-    if (textImportState === importState && importState.mode === 'file') {
+    if (textImportState === importState && isCurrent() && importState.mode === 'file') {
       renderTextImportPanel();
       requestAnimationFrame(() => document.getElementById('textImportPreview')?.focus());
     }
   }
 }
 
-async function createTextImportDraft() {
+async function createTextImportDraft(isCurrent = captureEditorSaveOwner()) {
   if (!textImportState?.value.trim()) return -1;
+  const assertCurrent = () => assertEditorSaveOwner(isCurrent);
   if (window.LmDatabaseEditor?.active()) {
     const index = chapterDrafts.length;
     const title = textImportRawDraftTitle(index, textImportState, createDefaultDraft(index).title);
     const text = textImportState.value.replace(/\r\n?/g, '\n').trimEnd();
     const id = await window.LmDatabaseEditor.importTextDocuments([{ kind: 'draft', title, text }]);
+    assertCurrent();
     return chapterDrafts.findIndex(draft => draft.id === id);
   }
-  chapterDrafts = normalizeDrafts(chapterDrafts);
-  const index = chapterDrafts.length;
+  const project = projectDirectoryHandle;
+  const currentDrafts = normalizeDrafts(chapterDrafts);
+  const index = currentDrafts.length;
   const sourceText = textImportState.value.replace(/\r\n?/g, '\n').trimEnd();
   const generatedDraft = createDefaultDraft(index);
   const draft = normalizeDraft({
@@ -292,47 +333,77 @@ async function createTextImportDraft() {
     _wordCount: textImportWordCount(sourceText),
     wordCount: textImportWordCount(sourceText)
   }, index);
-  chapterDrafts.push(draft);
-  saveToStorage(false);
-  renderChapters();
+  const nextDrafts = [...currentDrafts, draft];
   setDraftBoxSaveIndicator('busy');
-  if (projectDirectoryHandle) {
+  let commit;
+  if (project) {
     try {
-      await writeDraftToLocalFile(index, sourceText);
-      setDraftBoxSaveIndicator('saved');
+      commit = await window.LmNamingFileSafety.commitTextImport(project, {
+        files: [
+          { path: draft.contentPath, text: sourceText, mustBeNew: true },
+          {
+            path: PROJECT_DRAFTS_FILE,
+            text: JSON.stringify({ drafts: draftsForStorage(false, nextDrafts) }, null, 2),
+            validatePrevious(bytes) {
+              const stored = JSON.parse(bytes);
+              if (!Array.isArray(Array.isArray(stored) ? stored : stored?.drafts)) {
+                throw new Error('Invalid draft metadata format.');
+              }
+            }
+          }
+        ],
+        checkpoint: assertCurrent,
+        rollbackOnLateCancel: false
+      });
+      if (!isCurrent()) return -1;
     } catch (error) {
-      console.warn('Imported draft save failed:', error);
-      if (chapterDrafts[index] === draft) chapterDrafts.splice(index, 1);
-      saveToStorage(false);
-      renderChapters();
+      if (!isCurrent()) throw error;
       setDraftBoxSaveIndicator('idle');
       throw error;
     }
-  } else {
-    setDraftBoxSaveIndicator('saved');
   }
+  chapterDrafts = nextDrafts;
+  try {
+    saveToStorage(false);
+    renderChapters();
+    setDraftBoxSaveIndicator('saved');
+  } catch (error) {
+    if (!commit?.committed) throw error;
+    console.warn('Imported draft saved, but editor refresh failed:', error);
+    showMiniReminder('Draft saved. Reopen the project to refresh the editor.');
+    return -1;
+  }
+  if (commit?.cleanupPending) showMiniReminder('Draft saved. Journal cleanup will retry when the project opens.');
   return index;
 }
 
 async function runRawTextImport() {
-  if (textImportState?.loading || !textImportActionsAvailable()) return;
+  if (!textImportState || textImportState.loading || (!textImportState.retryRollback && !textImportActionsAvailable())) return;
+  const importState = textImportState;
+  const isCurrent = captureEditorSaveOwner();
+  const ownsImport = () => textImportState === importState && isCurrent();
   try {
     textImportState.loading = true;
     renderTextImportPanel();
-    const index = await createTextImportDraft();
-    if (index < 0) return;
+    if (importState.retryRollback) {
+      await importState.retryRollback();
+      importState.retryRollback = null;
+      importState.error = 'Recovery finished. Start the import again.';
+      return;
+    }
+    const index = await createTextImportDraft(ownsImport);
+    if (index < 0 || !ownsImport()) return;
     closeTextImportPanel();
     await switchDraft(index);
   } catch (error) {
-    if (textImportState) {
+    if (ownsImport()) {
+      if (error.retryRollback) importState.retryRollback = error.retryRollback;
       textImportState.error = error?.message || 'The imported draft could not be saved.';
       renderTextImportPanel();
     }
   } finally {
-    if (textImportState) {
-      textImportState.loading = false;
-      renderTextImportPanel();
-    }
+    importState.loading = false;
+    if (ownsImport()) renderTextImportPanel();
   }
 }
 

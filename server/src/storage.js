@@ -92,12 +92,13 @@ export function storage(database) {
       return database.withClient(client => transaction(client, async () => {
         const project = await client.query('SELECT revision,type,language,metadata FROM projects WHERE id=$1 FOR UPDATE', [projectId]);
         await authorize(client, projectId, actor, true);
-        await assertProjectSession(client,projectId,sessionId);
+        if (!staged) await assertProjectSession(client,projectId,sessionId);
         const receipt = await client.query('SELECT actor_id,request_hash,response FROM operation_receipts WHERE project_id=$1 AND operation_id=$2', [projectId,body.operationId]);
         if (receipt.rows.length) {
           check(receipt.rows[0].actor_id === actor && receipt.rows[0].request_hash === hash, 'Operation ID was reused.', 409, 'operation_reused');
           return receipt.rows[0].response;
         }
+        if (staged) await assertProjectSession(client,projectId,sessionId);
         const revision = project.rows[0].revision + 1;
         const touched = new Set();
         const patched = new Set();

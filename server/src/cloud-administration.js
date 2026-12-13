@@ -24,10 +24,16 @@ export function cloudAdministration(database, accounts, { envKey = null } = {}) 
       ? { ...account, ...rows.find(row => row.userId === account.userId) } : account);
   }
   async function transfer(client, id, owner) {
+    const previous = (await client.query('SELECT w.owner_id FROM projects p LEFT JOIN workspaces w ON w.id=p.workspace_id WHERE p.id=$1', [id])).rows[0]?.owner_id;
     await client.query('INSERT INTO workspaces(id,owner_id) VALUES($1,$1) ON CONFLICT(owner_id) DO NOTHING', [owner]);
     await client.query('UPDATE projects SET workspace_id=(SELECT id FROM workspaces WHERE owner_id=$2) WHERE id=$1', [id,owner]);
     await client.query('DELETE FROM memberships WHERE project_id=$1', [id]);
     await client.query("INSERT INTO memberships(project_id,user_id,role) VALUES($1,$2,'owner')", [id,owner]);
+    await client.query('UPDATE project_link_modes SET owner_id=$2 WHERE project_id=$1 AND owner_id IS DISTINCT FROM $2', [id,owner]);
+    if (previous !== owner) {
+      await client.query('DELETE FROM account_recent_projects WHERE project_id=$1 AND owner_id<>$2', [id,owner]);
+      await client.query('UPDATE project_sessions SET expires_at=to_timestamp(0) WHERE project_id=$1', [id]);
+    }
   }
   return {
     configuredAccounts, orphanOwner,

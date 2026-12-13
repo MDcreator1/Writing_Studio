@@ -5,8 +5,8 @@
     const action = promoting ? 'promotion' : 'import';
     const completedLabel = promoting ? 'chapters promoted' : 'documents saved';
     const previousFocus = document.activeElement;
-    const dialog = window.LmAppPanel.create('Text import progress');
-    dialog.classList.add('text-import-progress');
+    const dialog = document.createElement('dialog');
+    dialog.className = 'text-import-progress advanced-operation-progress';
     dialog.setAttribute('aria-labelledby', 'textImportProgressTitle');
     dialog.innerHTML = `
       <div class="text-import-progress-heading"><span class="text-import-progress-spinner" aria-hidden="true"></span>
@@ -21,6 +21,7 @@
     const count = dialog.querySelector('.text-import-progress-count span');
     const percent = dialog.querySelector('.text-import-progress-count strong');
     const button = dialog.querySelector('button');
+    let lastYield = 0;
     const operation = {
       project: window.LmDatabaseEditor?.projectIdentity() || projectDirectoryHandle, cancelled: false, committed: false, rollingBack: false,
       update(message, value, saved = 0) {
@@ -40,10 +41,20 @@
         button.textContent = 'Restoring…';
       },
       async checkpoint() {
-        // Let the progress paint and handle Cancel between preparation/file steps.
-        await new Promise(resolve => setTimeout(resolve, 0));
-        if (operation.project !== (window.LmDatabaseEditor?.projectIdentity() || projectDirectoryHandle)) throw new Error(`Project changed during ${action}.`);
-        if (operation.cancelled) throw Object.assign(new Error(`${promoting ? 'Promotion' : 'Import'} cancelled.`), { name: 'AbortError' });
+        const check = () => {
+          if (operation.project !== (window.LmDatabaseEditor?.projectIdentity() || projectDirectoryHandle)) throw new Error(`Project changed during ${action}.`);
+          if (operation.cancelled) throw Object.assign(new Error(`${promoting ? 'Promotion' : 'Import'} cancelled.`), { name: 'AbortError' });
+        };
+        check();
+        // Paint before preparation, then yield once per frame instead of imposing
+        // a timer delay at every file-safety checkpoint. Always check cancellation.
+        if (!lastYield || Date.now() - lastYield >= 16) {
+          if (document.visibilityState === 'visible' && typeof requestAnimationFrame === 'function') {
+            await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+          } else await new Promise(resolve => setTimeout(resolve, 0));
+          lastYield = Date.now();
+        }
+        check();
       },
       commit() {
         operation.committed = true;
@@ -76,7 +87,7 @@
 
     dialog.addEventListener('cancel', event => { event.preventDefault(); cancel(); });
     window.addEventListener('beforeunload', beforeUnload);
-    dialog.focus();
+    dialog.showModal();
     button.focus();
     return operation;
   }
@@ -121,6 +132,8 @@
       while (typeof isAutoSaveRunning !== 'undefined' && isAutoSaveRunning) await operation.checkpoint();
       if (typeof flushEditorHTMLMemoryCommit === 'function') await flushEditorHTMLMemoryCommit();
       syncActiveEditorDocumentFromEditor();
+      operation.update('Loading naming data…', 1);
+      await operation.checkpoint();
       const fullNaming = await window.LmInitialRendering?.ensureFullNamingData?.();
       if (fullNaming) namingData = normalizeNamingData(fullNaming);
       await operation.checkpoint();
@@ -140,9 +153,12 @@
         selectedDrafts: [...selectedDraftIndexes], lastSelectedDraftIndex
       };
       const files = [];
-      const sourceIndex = asChapters ? await window.LmNamingDeepScanSource?.buildTextIndex?.({
+      // Existing chapters are only needed to repair names whose source is a draft.
+      // Projects without such names do not need a full disk scan on promotion.
+      const needsSourceIndex = asChapters && importNaming.entries.some(entry => entry?.source?.documentType === 'draft');
+      const sourceIndex = needsSourceIndex ? await window.LmNamingDeepScanSource?.buildTextIndex?.({
         includeDrafts: false, tolerateReadErrors: true, checkpoint: operation.checkpoint,
-        onProgress: ({ loaded, total: sourceTotal }) => operation.update('Reading existing chapters…', sourceTotal ? loaded / sourceTotal * 5 : 5)
+        onProgress: ({ loaded, total: sourceTotal }) => operation.update(`Reading existing chapters (${loaded} of ${sourceTotal})…`, sourceTotal ? 1 + loaded / sourceTotal * 4 : 5)
       }) : null;
       const firstChapter = chapters.length;
       const firstDraft = chapterDrafts.length;
@@ -158,11 +174,12 @@
       const createdAt = new Date().toISOString();
       const addDraft = (title, value, offset) => {
         const index = chapterDrafts.length;
+        const wordCount = advancedPromoteWordCount(value);
         const draft = normalizeDraft({
           ...createDefaultDraft(index), id: Date.now() + offset, title,
           content: textToEditorHTML(value), contentPath: nextDraftFilePath(),
           createdAt, updatedAt: createdAt,
-          _wordCount: advancedPromoteWordCount(value), wordCount: advancedPromoteWordCount(value)
+          _wordCount: wordCount, wordCount
         }, index);
         chapterDrafts.push(draft);
         files.push({ path: draft.contentPath, text: value, title, document: true, kind: 'draft' });
@@ -248,13 +265,14 @@
       );
       // Deleting the consumed source belongs to the same reversible file batch.
       if (promoting && sourceDraft.contentPath) files.push({ path: sourceDraft.contentPath, text: null, title: 'Original draft' });
-      let savedDocuments = 0;
+      const documentFiles = files.filter(file => file.document);
+      const fileIndexes = new Map(files.map((file, index) => [file, index]));
       operation.update(`Preparing safe ${action}…`, 20, 0);
       await window.LmNamingFileSafety.commitTextImport(operation.project, {
         files, checkpoint: operation.checkpoint,
         onProgress: ({ written, total: fileCount, file }) => {
-          savedDocuments = Math.min(written, total);
-          operation.update(file.document ? `${promoting ? 'Promoting' : 'Importing'} ${file.kind} ${files.indexOf(file) + 1} of ${total}…` : 'Saving project details…',
+          const savedDocuments = documentFiles.filter(document => fileIndexes.get(document) < written).length;
+          operation.update(file.document ? `${promoting ? 'Promoting' : 'Importing'} ${file.kind} ${documentFiles.indexOf(file) + 1} of ${total}…` : 'Saving project details…',
             20 + written / fileCount * 76, savedDocuments);
         },
         onRollback: operation.rollback, onCommitted: operation.commit

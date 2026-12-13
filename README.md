@@ -115,11 +115,13 @@ Scripts ES modules नहीं हैं। HTML में उनका numeric
 
 ## Tests
 
-पुरानी test suites हटाई गई हैं। बचा हुआ draft merge safety test सीधे Node से चलाएँ; बाकी flows के लिए docs/WORKING.md की manual regression checklist उपयोग करें:
+Frontend checks repository root से चलाएँ:
 
 ```powershell
-node tests/draft-merge-safety.test.js
+node --test tests/*.test.js
 ```
+
+Backend और browser harness commands तथा coverage के लिए [PROJECT.md](./PROJECT.md) देखें।
 
 सभी JavaScript files का syntax check PowerShell से:
 

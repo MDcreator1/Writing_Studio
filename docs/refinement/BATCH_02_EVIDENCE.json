@@ -1,0 +1,59 @@
+{
+  "generatedAt": "2026-12-10T10:44:01.904Z",
+  "isolation": "VM functions with fake storage; no user files, browser DB or server touched",
+  "snapshot": [
+    {
+      "path": "assets/shared/js/04a-state-defaults-normalization.js",
+      "sha256": "01cb41555d62b01e1eaeac8a7619d3cf62de086d9fac205c087dd7514af4c6a0"
+    },
+    {
+      "path": "assets/shared/js/04b-editor-document-state.js",
+      "sha256": "a5f3bf39307032262824c9a74ef270606da120c347cac609b9d3306dd3386ffc"
+    },
+    {
+      "path": "assets/shared/js/05a-editor-advanced-config.js",
+      "sha256": "83602994c92361fd9401bef6943f79a71c34ba84e9778b9a657cd16f6b6fc630"
+    },
+    {
+      "path": "assets/shared/js/05aa-advanced-import-promote-settings.js",
+      "sha256": "d3a88f8fdc10bed4c8d00566478bf6085695c3a6a0c64ac94f9ec547f6b5047a"
+    },
+    {
+      "path": "assets/shared/js/06a-project-storage-foundation.js",
+      "sha256": "7020fd83100bea7ce44f801a1bc43e6cbc8eb082bfbe73bfe33efc274e8896e1"
+    },
+    {
+      "path": "assets/shared/js/06b-workspace-restore-autosave.js",
+      "sha256": "024c3be47641ce58ae47033cc1d35b8b7bdfbe55802e0c275d2dcf2afe1e3a3c"
+    },
+    {
+      "path": "assets/shared/js/06f-local-folder-adapter.js",
+      "sha256": "96cd439d9b424c226d48824bf31a9943cd4acacc46b7fd21ade8686957525803"
+    },
+    {
+      "path": "assets/shared/js/06j-editor-working-copy.js",
+      "sha256": "e571f7f0afbba636e09510c980c5276f7acaa9ffd9c49510eb9e24133a824b40"
+    }
+  ],
+  "probes": [
+    {
+      "name": "draft metadata read error",
+      "error": "SyntaxError",
+      "attemptedMetadataWrites": 1
+    },
+    {
+      "name": "draft metadata read error",
+      "error": "NotAllowedError",
+      "attemptedMetadataWrites": 1
+    },
+    {
+      "name": "numeric setting null with fallback 20",
+      "result": 0
+    },
+    {
+      "name": "conclusion scope identity for same folder/title in different workspaces",
+      "result": "Same%20title",
+      "identityInputs": "folder/title only; workspace/account ID absent"
+    }
+  ]
+}

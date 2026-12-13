@@ -16,6 +16,29 @@ function setup(extra = {}) {
   vm.runInContext(code, ctx);
   return { ctx, history: () => records.get('opened-project-history-metadata-v2')?.projects||records.get('opened-project-history') };
 }
+test('move and delete stop at the tab guard before copying or removing a folder', async () => {
+  for (const action of ['move', 'delete']) {
+    const folder = {};
+    const messages = [];
+    let removed = false;
+    const workspace = { getDirectoryHandle: async () => folder, removeEntry: async () => { removed = true; } };
+    const f = setup({
+      window: {
+        showDirectoryPicker: async () => ({}),
+        confirm: () => assert.fail('Guard must run before confirmation'),
+        LmProjectTabsHost: { async assertFolderClosed(candidate) {
+          assert.equal(candidate, folder);
+          throw new Error('Close this project in all tabs');
+        } }
+      },
+      projectDirectoryHandle: null, workspaceDirectoryHandle: workspace,
+      splitProjectPath: path => path.split('/'), showMiniReminder: message => messages.push(message)
+    });
+    await f.ctx.manageLocalLibraryProject('Story', action, { disabled: false });
+    assert.equal(removed, false);
+    assert.deepEqual(messages, ['Close this project in all tabs']);
+  }
+});
 test('removing a recent entry only changes history and persists the remaining entries', async () => {
   const f = setup();
   await f.ctx.removeOpenedProjectFromRecent('one');
